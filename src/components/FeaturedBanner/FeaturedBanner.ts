@@ -15,7 +15,7 @@ export function createFeaturedBannerElement(event: Event): HTMLElement {
     <div class="relative min-h-[300px] md:min-h-[360px] flex flex-col justify-end p-5 md:p-7 overflow-hidden" data-id="${event.id}">
       <img
         src="${imageUrl}"
-        alt="${event.title}"
+        alt="${event.name}"
         class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 brightness-75"
         onerror="this.onerror=null; this.src='/images/placeholder.svg';"
       />
@@ -30,7 +30,7 @@ export function createFeaturedBannerElement(event: Event): HTMLElement {
         </div>
 
         <h2 class="text-2xl md:text-4xl font-black uppercase tracking-tight text-white leading-tight drop-shadow-md">
-          ${event.title}
+          ${event.name}
         </h2>
 
         <div class="flex items-center gap-2 text-zinc-200 font-extrabold text-base md:text-lg">
@@ -41,15 +41,15 @@ export function createFeaturedBannerElement(event: Event): HTMLElement {
         <div class="flex flex-wrap items-center gap-3 text-xs text-zinc-300 font-semibold pt-1">
           <div class="flex items-center gap-1.5 bg-zinc-900/90 px-2.5 py-1 rounded border border-zinc-800">
             ${renderIcon(Calendar, 'w-3.5 h-3.5 text-zinc-400')}
-            <span>${formatDate(event.date)}</span>
+            <span>${formatDate(event.eventDate)}</span>
           </div>
           <div class="flex items-center gap-1.5 bg-zinc-900/90 px-2.5 py-1 rounded border border-zinc-800">
             ${renderIcon(Clock, 'w-3.5 h-3.5 text-zinc-400')}
-            <span>${event.time}</span>
+            <span>${event.eventTime}</span>
           </div>
           <div class="flex items-center gap-1.5 bg-zinc-900/90 px-2.5 py-1 rounded border border-zinc-800 text-zinc-200">
             ${renderIcon(MapPin, 'w-3.5 h-3.5 text-violet-400')}
-            <span>${event.venue}, ${event.city}</span>
+            <span>${event.venue}, ${event.cityName}</span>
           </div>
           <div class="flex items-center gap-1.5 bg-zinc-900/90 px-2.5 py-1 rounded border border-zinc-800 text-zinc-200">
             ${renderIcon(Ticket, 'w-3.5 h-3.5 text-violet-400')}

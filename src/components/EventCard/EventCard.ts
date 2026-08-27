@@ -114,7 +114,7 @@ export function generateEventCardHtml(event: Event): string {
   }
 
   const config = getStatusConfig(event.status);
-  const formattedDate = formatDate(event.date);
+  const formattedDate = formatDate(event.eventDate);
   const available = Math.max(0, event.capacity - event.ticketsSold);
   const availabilityLabel =
     event.status === EventStatus.ON_SALE
@@ -132,7 +132,7 @@ export function generateEventCardHtml(event: Event): string {
       <div class="relative w-full h-40 overflow-hidden bg-zinc-900 shrink-0">
         <img
           src="${imageUrl}"
-          alt="${event.title}"
+          alt="${event.name}"
           class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           onerror="this.onerror=null; this.src='/images/placeholder.svg';"
         />
@@ -146,7 +146,7 @@ export function generateEventCardHtml(event: Event): string {
       <div class="p-4 flex flex-col justify-between flex-grow gap-3">
         <header class="flex flex-col gap-1">
           <h3 class="text-base md:text-lg font-black text-white uppercase tracking-tight leading-snug group-hover:text-violet-400 transition-colors duration-150 line-clamp-2">
-            ${event.title}
+            ${event.name}
           </h3>
           <div class="flex items-center gap-1.5 text-violet-400 font-extrabold text-xs tracking-wider">
             ${renderIcon(Music, 'w-3.5 h-3.5 shrink-0')}
@@ -157,11 +157,11 @@ export function generateEventCardHtml(event: Event): string {
         <div class="flex flex-col gap-1.5 pt-2.5 border-t border-zinc-800/80 text-xs text-zinc-300">
           <div class="flex items-center gap-2">
             ${renderIcon(Calendar, 'w-3.5 h-3.5 text-zinc-400 shrink-0')}
-            <span><strong class="text-zinc-400 font-semibold">Fecha:</strong> ${formattedDate} · ${event.time}</span>
+            <span><strong class="text-zinc-400 font-semibold">Fecha:</strong> ${formattedDate} · ${event.eventTime}</span>
           </div>
           <div class="flex items-center gap-2">
             ${renderIcon(MapPin, 'w-3.5 h-3.5 text-zinc-400 shrink-0')}
-            <span><strong class="text-zinc-400 font-semibold">Lugar:</strong> ${event.venue}, ${event.city}</span>
+            <span><strong class="text-zinc-400 font-semibold">Lugar:</strong> ${event.venue}, ${event.cityName}</span>
           </div>
           <div class="flex items-center justify-between pt-1">
             <span class="text-sm font-black text-white">${formatPrice(event.price)}</span>
@@ -173,7 +173,7 @@ export function generateEventCardHtml(event: Event): string {
           <button
             class="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-black text-xs uppercase tracking-wider transition-all duration-150 ${config.buttonClass}"
             ${config.buttonDisabled ? 'disabled' : ''}
-            aria-label="${config.buttonText} para ${event.title}"
+            aria-label="${config.buttonText} para ${event.name}"
           >
             ${renderIcon(config.icon, 'w-3.5 h-3.5')}
             <span>${config.buttonText}</span>

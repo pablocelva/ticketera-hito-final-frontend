@@ -7,7 +7,7 @@ import { Ticket, User, Mail, CheckCircle2, AlertCircle } from 'lucide';
 
 export function getEventDisplayName(event: Event): string {
   const artist = event.artist.trim();
-  return artist !== '' ? `${artist} - ${event.title}` : event.title;
+  return artist !== '' ? `${artist} - ${event.name}` : event.name;
 }
 
 export function renderBookingForm(event?: Event): string {
@@ -228,7 +228,7 @@ export function createBookingFormElement(
 
       try {
         const booking = await BookingService.createBooking({
-          eventId,
+          eventId: Number(eventId),
           customerName,
           customerEmail,
           quantity,
