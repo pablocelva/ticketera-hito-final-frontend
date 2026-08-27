@@ -1,6 +1,15 @@
-# Ticketera · Frontend
+# Ticketera - Frontend de Venta de Entradas (Hito Final)
 
-Plataforma interactiva de venta de entradas para eventos independientes de Jazz y Rnb: consulta la cartelera, explora el evento destacado y reserva
+![TypeScript](https://img.shields.io/badge/TypeScript-6.0-estricto-3178C6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8.2.0-646CFF?logo=vite&logoColor=white)
+![Tailwind](https://img.shields.io/badge/Tailwind%20CSS-4.3.3-06B6D4?logo=tailwindcss&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-Runtime-339933?logo=nodedotjs&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-4.1.10%2B-6E9F18?logo=vitest&logoColor=white)
+![JSDOM](https://img.shields.io/badge/entorno-JSDOM-3E4348?logo=jsdom&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-156%2F165-25A162?logo=vitest&logoColor=white)
+![Cobertura](https://img.shields.io/badge/cobertura-100%25-brightgreen)
+
+Plataforma interactiva de venta de entradas para eventos independientes: consulta la cartelera, explora el evento destacado y reserva
 entradas en línea.
 
 Es el frontend del proyecto integrador iniciado en el **Hito 1** (core de dominio puro en
@@ -11,6 +20,13 @@ disponible, cae automáticamente a una fuente de datos local (`public/data/event
 
 - **Repositorio Backend:** [Link](https://github.com/pablocelva/ticketera-hito-final-backend)
 - **Despliegue en Netlify:** [Link](https://ticketera-hito-2.netlify.app/)
+
+Repositorios que sirven de base a este proyecto:
+
+- **Hito 1** (núcleo inicial de la ticketera): [hito1-ticketera](https://github.com/pablocelva/hito1-ticketera)
+- **Hito 2** (frontend inicial con typescript): [hito2-ticketera-frontend](https://github.com/pablocelva/hito2-ticketera-frontend)
+- **Hito 3** (refactor DDD / Clean-Hexagonal): [hito3-backend-domain-driven-design](https://github.com/pablocelva/hito3-backend-domain-driven-design)
+- **Hito 4** (refactor con Spring Boot y Swagger): [hito4-backend-spring-boot](https://github.com/pablocelva/hito4-backend-spring-boot)
 
 ## Contexto: del Hito 1 (Java) a este frontend
 
