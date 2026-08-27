@@ -29,7 +29,7 @@ export function parseBooking(item: unknown): Booking {
     eventId: asString(item.eventId, ''),
     customerName: asString(item.customerName, ''),
     customerEmail: asString(item.customerEmail, ''),
-    quantity: asNumber(item.quantity, 0),
+    quantity: asNumber(item.ticketsPurchased ?? item.quantity, 0),  // ← CAMBIO A
     unitPrice: asNumber(item.unitPrice, 0),
     totalPrice: asNumber(item.totalPrice, 0),
     status,
@@ -55,14 +55,12 @@ async function readServerMessage(response: Response): Promise<ServerFailure> {
   try {
     raw = await response.text();
   } catch {
-    // Sin cuerpo (p. ej. un 502 del proxy) → no es una respuesta de nuestra API.
     return { isJsonApi: false };
   }
   let data: unknown;
   try {
     data = JSON.parse(raw) as unknown;
   } catch {
-    // Cuerpo ilegible (p. ej. HTML de un host sin API) → no es nuestra API.
     return { isJsonApi: false };
   }
   if (!isBookingRecord(data)) {
@@ -87,6 +85,9 @@ function buildBookingErrorMessage(
   if (status === 409) {
     return 'No hay entradas suficientes para el evento seleccionado.';
   }
+  if (status === 422) {  // ← CAMBIO B (nuevo bloque)
+    return 'No hay entradas suficientes para el evento seleccionado.';
+  }
   if (status === 502 || status === 503 || status === 504) {
     return SERVICE_UNAVAILABLE_MESSAGE;
   }
@@ -99,7 +100,7 @@ function buildBookingErrorMessage(
 function createLocalBooking(payload: CreateBookingRequest): Booking {
   return {
     id: `local-${Date.now()}`,
-    eventId: payload.eventId,
+    eventId: String(payload.eventId),
     customerName: payload.customerName,
     customerEmail: payload.customerEmail,
     quantity: payload.quantity,
@@ -127,8 +128,6 @@ export class BookingService {
 
       if (!response.ok) {
         const { isJsonApi, serverMessage } = await readServerMessage(response);
-        // Una respuesta que no es nuestra API (HTML/404 de un host sin backend)
-        // NO significa "evento no encontrado": es el servicio de reservas caído.
         if (!isJsonApi) {
           throw new Error(SERVICE_UNAVAILABLE_MESSAGE);
         }
@@ -141,8 +140,6 @@ export class BookingService {
       );
       return parseBooking(rawData);
     } catch (error) {
-      // Un TypeError de fetch = fallo de red (servidor apagado) → respaldo local.
-      // Los errores de negocio (4xx/5xx) se propagan para mostrarlos en pantalla.
       if (error instanceof TypeError) {
         console.warn(
           '[Ticketera] La API no está disponible. Reserva generada localmente.',
