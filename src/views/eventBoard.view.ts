@@ -144,7 +144,7 @@ export class EventBoardView {
       let selectedEvent: Event | undefined;
 
       if (eventId) {
-        selectedEvent = events.find((event) => event.id === eventId);
+        selectedEvent = events.find((event) => String(event.id) === eventId);
       } else if (
         this.bannerContainer !== null &&
         this.bannerContainer.contains(target) &&

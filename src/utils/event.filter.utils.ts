@@ -42,7 +42,7 @@ export const EMPTY_EVENT_FILTER: EventFilter = {
 export function getAvailableCities(events: Event[]): string[] {
   const cities = new Set<string>();
   events.forEach((event) => {
-    const city = event.city.trim();
+    const city = event.cityName.trim();
     if (city !== '') {
       cities.add(city);
     }
@@ -57,7 +57,7 @@ export function getAvailableStatuses(events: Event[]): EventStatus[] {
 export function filterEvents(events: Event[], filter: EventFilter): Event[] {
   const query = filter.query.trim().toLowerCase();
   return events.filter((event) => {
-    if (filter.city !== 'all' && event.city.trim() !== filter.city) {
+    if (filter.city !== 'all' && event.cityName.trim() !== filter.city) {
       return false;
     }
     if (filter.status !== 'all' && event.status !== filter.status) {
@@ -65,7 +65,7 @@ export function filterEvents(events: Event[], filter: EventFilter): Event[] {
     }
     if (
       query !== '' &&
-      !`${event.title} ${event.artist}`.toLowerCase().includes(query)
+      !`${event.name} ${event.artist}`.toLowerCase().includes(query)
     ) {
       return false;
     }
@@ -83,7 +83,7 @@ export function sortEvents(events: Event[], sort: SortCriterion): Event[] {
       sorted.sort((a, b) => b.price - a.price);
       break;
     case 'name':
-      sorted.sort((a, b) => a.title.localeCompare(b.title, 'es'));
+      sorted.sort((a, b) => a.name.localeCompare(b.name, 'es'));
       break;
     case 'availability':
       sorted.sort(
@@ -92,7 +92,7 @@ export function sortEvents(events: Event[], sort: SortCriterion): Event[] {
       );
       break;
     default:
-      sorted.sort((a, b) => a.date.getTime() - b.date.getTime());
+      sorted.sort((a, b) => a.eventDate.getTime() - b.eventDate.getTime());
       break;
   }
   return sorted;
