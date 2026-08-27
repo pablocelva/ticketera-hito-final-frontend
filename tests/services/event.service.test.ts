@@ -85,4 +85,53 @@ describe('EventService', () => {
     expect(EventService.hasAvailability(buildEvent())).toBe(true);
     expect(EventService.getFeaturedEvent([])).toBeNull();
   });
+
+  it('getAllEvents tolera una falla de la API de ciudades', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => rawEvents })
+      .mockResolvedValueOnce({ ok: false, status: 500 }));
+    const events = await EventService.getAllEvents();
+    expect(events[0].cityName).toBe('1');
+  });
+
+  it('getAllEvents rechaza respuestas de eventos que no sean un array', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ no: 1 }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => rawCities }));
+    await expect(EventService.getAllEvents()).rejects.toThrow('formato válido');
+  });
+
+  it('parseCityNames ignora respuestas inválidas', async () => {
+    const r1 = await EventService.parseCityNames({
+      ok: true,
+      json: async () => {
+        throw new Error('boom');
+      },
+    } as unknown as Response);
+    expect(r1.size).toBe(0);
+    const r2 = await EventService.parseCityNames({
+      ok: true,
+      json: async () => ({ no: 1 }),
+    } as unknown as Response);
+    expect(r2.size).toBe(0);
+  });
+
+  it('parseCityNames descarta entradas inválidas y acepta ids en string', async () => {
+    const result = await EventService.parseCityNames({
+      ok: true,
+      json: async () => [
+        42,
+        { id: '3', name: 'Valparaíso' },
+        { id: '', name: 'Rara' },
+        { id: 7, name: '' },
+      ],
+    } as unknown as Response);
+    expect(result.get(3)).toBe('Valparaíso');
+    expect(result.size).toBe(1);
+  });
+
+  it('parseEvent conserva imageUrl cuando viene', () => {
+    const e = parseEvent({ id: 9, name: 'X', cityId: 1, imageUrl: '/x.webp' }, cityNames);
+    expect(e.imageUrl).toBe('/x.webp');
+  });
 });
