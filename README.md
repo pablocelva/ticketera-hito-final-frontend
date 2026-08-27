@@ -9,7 +9,7 @@ disponible, cae automáticamente a una fuente de datos local (`public/data/event
 
 ## Links del proyecto
 
-- **Repositorio Hito 1:** [Link](https://github.com/pablocelva/hito1-ticketera)
+- **Repositorio Backend:** [Link](https://github.com/pablocelva/ticketera-hito-final-backend)
 - **Despliegue en Netlify:** [Link](https://ticketera-hito-2.netlify.app/)
 
 ## Contexto: del Hito 1 (Java) a este frontend
