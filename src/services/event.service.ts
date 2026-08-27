@@ -125,15 +125,19 @@ export class EventService {
     return cityNames;
   }
 
+  static getFeaturedEvents(events: Event[]): Event[] {
+    return events.filter((event) => event.featured === true);
+  }
+  
   static getFeaturedEvent(events: Event[]): Event | null {
     if (events.length === 0) return null;
     return events.find((event) => event.featured === true) ?? events[0];
   }
 
-  static getGridEvents(events: Event[]): Event[] {
-    if (events.length <= 1) return events;
-    return events.filter((event) => event.featured !== true);
-  }
+  // static getGridEvents(events: Event[]): Event[] {
+  //   if (events.length <= 1) return events;
+  //   return events.filter((event) => event.featured !== true);
+  // }
 
   static getAvailableTickets(event: Event): number {
     return Math.max(0, event.capacity - event.ticketsSold);

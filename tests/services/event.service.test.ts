@@ -76,14 +76,16 @@ describe('EventService', () => {
     expect(e.cityName).toBe('99');
   });
 
-  it('getFeaturedEvent / getGridEvents / disponibilidad', () => {
-    const featured = buildEvent({ id: 1, featured: true });
+  it('getFeaturedEvent / getFeaturedEvents / disponibilidad', () => {
+    const featured1 = buildEvent({ id: 1, featured: true });
+    const featured2 = buildEvent({ id: 3, featured: true });
     const normal = buildEvent({ id: 2, featured: false });
-    expect(EventService.getFeaturedEvent([normal, featured])?.id).toBe(1);
-    expect(EventService.getGridEvents([featured, normal])).toHaveLength(1);
+    expect(EventService.getFeaturedEvent([normal, featured1])?.id).toBe(1);
+    expect(EventService.getFeaturedEvent([])).toBeNull();
+    expect(EventService.getFeaturedEvents([normal, featured1, featured2])).toEqual([featured1, featured2]);
+    expect(EventService.getFeaturedEvents([normal])).toEqual([]);
     expect(EventService.getAvailableTickets(buildEvent())).toBe(310);
     expect(EventService.hasAvailability(buildEvent())).toBe(true);
-    expect(EventService.getFeaturedEvent([])).toBeNull();
   });
 
   it('getAllEvents tolera una falla de la API de ciudades', async () => {

@@ -17,12 +17,16 @@ import {
 } from '../components/EventToolbar';
 import type { EventFilter } from '../utils/event.filter.utils';
 
+const BANNER_ROTATION_MS = 6000;
+
 export class EventBoardView {
   private bannerContainer: HTMLElement | null;
   private carteleraContainer: HTMLElement | null;
   private contadorContainer: HTMLElement | null;
   private bookingContainer: HTMLElement | null;
   private filterContainer: HTMLElement | null;
+  private bannerTimer: ReturnType<typeof setInterval> | null = null;
+  private bannerHovering = false;
 
   constructor() {
     this.bannerContainer = document.getElementById('contenedor-banner');
@@ -30,9 +34,19 @@ export class EventBoardView {
     this.contadorContainer = document.getElementById('contador-fechas');
     this.bookingContainer = document.getElementById('contenedor-reserva');
     this.filterContainer = document.getElementById('contenedor-filtros');
+    
+    if (this.bannerContainer !== null) {
+      this.bannerContainer.addEventListener('mouseenter', () => {
+        this.bannerHovering = true;
+      });
+      this.bannerContainer.addEventListener('mouseleave', () => {
+        this.bannerHovering = false;
+      });
+    }
   }
 
   showLoading(): void {
+    this.stopBannerRotation();
     if (this.contadorContainer !== null) {
       this.contadorContainer.innerHTML =
         '<span class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-300">Cargando fechas...</span>';
@@ -79,6 +93,51 @@ export class EventBoardView {
     }
   }
 
+  private stopBannerRotation(): void {
+    if (this.bannerTimer !== null) {
+      clearInterval(this.bannerTimer);
+      this.bannerTimer = null;
+    }
+  }
+
+  private prefersReducedMotion(): boolean {
+    const mql =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    return mql?.matches ?? false;
+  }
+
+  private renderBanner(slides: Event[]): void {
+    this.stopBannerRotation();
+    const container = this.bannerContainer;
+    if (container === null || slides.length === 0) {
+      container?.replaceChildren();
+      return;
+    }
+
+    let index = 0;
+    const showSlide = (): void => {
+      const slide = slides[index];
+      try {
+        container.replaceChildren(createFeaturedBannerElement(slide));
+      } catch (bannerError) {
+        console.error('[Ticketera] Error al renderizar banner destacado:', bannerError);
+        container.replaceChildren();
+      }
+    };
+    showSlide();
+
+    if (slides.length > 1 && !this.prefersReducedMotion()) {
+      this.bannerTimer = setInterval(() => {
+        if (!this.bannerHovering) {
+          index = (index + 1) % slides.length;
+          showSlide();
+        }
+      }, BANNER_ROTATION_MS);
+    }
+  }
+
   renderEvents(events: Event[]): void {
     if (this.carteleraContainer === null) {
       console.error('[Ticketera] Error crítico: No se encontró "#contenedor-cartelera" en el DOM.');
@@ -87,31 +146,22 @@ export class EventBoardView {
 
     if (this.contadorContainer !== null) {
       const count = events.length;
-      const label = count === 1 ? 'Evento Confirmado' : 'Eventos Confirmados';
+      const label = count === 1 ? 'Evento en cartelera' : 'Eventos en cartelera';
       this.contadorContainer.innerHTML = `<span>${count} ${label}</span>`;
     }
 
     const featuredEvent = EventService.getFeaturedEvent(events);
+    const featuredList = EventService.getFeaturedEvents(events);
+    const bannerSlides =
+      featuredList.length > 0 ? featuredList : events.length > 0 ? [events[0]] : [];
 
-    if (this.bannerContainer !== null) {
-      if (featuredEvent === null) {
-        this.bannerContainer.replaceChildren();
-      } else {
-        try {
-          this.bannerContainer.replaceChildren(createFeaturedBannerElement(featuredEvent));
-        } catch (bannerError) {
-          console.error('[Ticketera] Error al renderizar banner destacado:', bannerError);
-          this.bannerContainer.replaceChildren();
-        }
-      }
-    }
+    this.renderBanner(bannerSlides);
 
     if (events.length === 0) {
       this.carteleraContainer.replaceChildren(createEmptyStateElement());
     } else {
-      const gridEvents = EventService.getGridEvents(events);
       const fragment = document.createDocumentFragment();
-      gridEvents.forEach((event, index) => {
+      events.forEach((event, index) => {
         try {
           const card = createEventCardElement(event);
           card.classList.add('animate-fade-up');
@@ -169,8 +219,9 @@ export class EventBoardView {
   }
 
   showEmpty(): void {
+    this.stopBannerRotation();
     if (this.contadorContainer !== null) {
-      this.contadorContainer.innerHTML = '<span>0 Eventos Confirmados</span>';
+      this.contadorContainer.innerHTML = '<span>0 Eventos en cartelera</span>';
     }
     if (this.filterContainer !== null) {
       this.filterContainer.replaceChildren();
@@ -187,8 +238,9 @@ export class EventBoardView {
   }
 
   showError(message: string, onRetry?: () => void): void {
+    this.stopBannerRotation();
     if (this.contadorContainer !== null) {
-      this.contadorContainer.innerHTML = '<span>0 Eventos Confirmados</span>';
+      this.contadorContainer.innerHTML = '<span>0 Eventos en cartelera</span>';
     }
     if (this.filterContainer !== null) {
       this.filterContainer.replaceChildren();

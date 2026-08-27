@@ -120,6 +120,7 @@ describe('EventBoardView', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    delete (window as unknown as Record<string, unknown>).matchMedia;
   });
 
   it('showLoading pinta skeletons y vacía el formulario', () => {
@@ -139,7 +140,7 @@ describe('EventBoardView', () => {
     const view = new EventBoardView();
     view.showEmpty();
 
-    expect(getEl('contador-fechas').textContent).toContain('0 Eventos Confirmados');
+    expect(getEl('contador-fechas').textContent).toContain('0 Eventos en cartelera');
     expect(getEl('contenedor-banner').children.length).toBe(0);
     expect(getEl('contenedor-cartelera').textContent).toContain('No hay eventos disponibles');
     expect(getEl('contenedor-reserva').children.length).toBe(0);
@@ -208,16 +209,17 @@ describe('EventBoardView', () => {
     const view = new EventBoardView();
     view.renderEvents([featuredEvent, normalEvent]);
 
-    expect(getEl('contador-fechas').textContent).toContain('2 Eventos Confirmados');
-    expect(bannerMock).toHaveBeenCalledWith(featuredEvent);
-    expect(cardMock).toHaveBeenCalledTimes(1);
+    expect(getEl('contador-fechas').textContent).toContain('2 Eventos en cartelera');
+    expect(cardMock).toHaveBeenCalledTimes(2);
+    expect(cardMock).toHaveBeenCalledWith(featuredEvent);
     expect(cardMock).toHaveBeenCalledWith(normalEvent);
     expect(formMock).toHaveBeenCalledWith(featuredEvent);
 
     const cards = getEl('contenedor-cartelera').querySelectorAll('.card');
-    expect(cards.length).toBe(1);
+    expect(cards.length).toBe(2);
     expect(cards[0].classList.contains('animate-fade-up')).toBe(true);
     expect((cards[0] as HTMLElement).style.animationDelay).toBe('0ms');
+    expect((cards[1] as HTMLElement).style.animationDelay).toBe('70ms');
   });
 
   it('renderEvents usa singular con un único evento', () => {
@@ -225,7 +227,7 @@ describe('EventBoardView', () => {
     const view = new EventBoardView();
     view.renderEvents([normalEvent]);
 
-    expect(getEl('contador-fechas').textContent).toContain('1 Evento Confirmado');
+    expect(getEl('contador-fechas').textContent).toContain('1 Evento en cartelera');
     expect(bannerMock).toHaveBeenCalledWith(normalEvent);
     expect(formMock).toHaveBeenCalledWith(normalEvent);
   });
@@ -235,7 +237,7 @@ describe('EventBoardView', () => {
     const view = new EventBoardView();
     view.renderEvents([]);
 
-    expect(getEl('contador-fechas').textContent).toContain('0 Eventos Confirmados');
+    expect(getEl('contador-fechas').textContent).toContain('0 Eventos en cartelera');
     expect(getEl('contenedor-banner').children.length).toBe(0);
     expect(getEl('contenedor-cartelera').textContent).toContain(
       'No hay eventos disponibles',
@@ -280,7 +282,7 @@ describe('EventBoardView', () => {
 
     view.renderEvents([featuredEvent, normalEvent]);
 
-    expect(getEl('contenedor-cartelera').children.length).toBe(0);
+    expect(getEl('contenedor-cartelera').children.length).toBe(1);
     expect(errorSpy).toHaveBeenCalled();
   });
 
@@ -306,7 +308,8 @@ describe('EventBoardView', () => {
     view.renderEvents([featuredEvent, normalEvent]);
 
     expect(handlers.length).toBe(1);
-    const button = cartelera.querySelector('.card button') as HTMLElement | null;
+    const cards = cartelera.querySelectorAll('.card');
+    const button = cards[1].querySelector('button') as HTMLElement | null;
     handlers[0]({ target: button } as unknown as PointerEvent);
 
     expect(formMock).toHaveBeenCalledTimes(2);
@@ -402,7 +405,7 @@ describe('EventBoardView', () => {
     const handlers = captureClickHandlers(cartelera);
     view.renderEvents([featuredEvent, normalEvent]);
 
-    expect(cartelera.querySelectorAll('.card').length).toBe(1);
+    expect(cartelera.querySelectorAll('.card').length).toBe(2);
     expect(bannerMock).not.toHaveBeenCalled();
     expect(formMock).not.toHaveBeenCalled();
 
@@ -410,5 +413,73 @@ describe('EventBoardView', () => {
     cartelera.appendChild(target);
     handlers[0]({ target } as unknown as PointerEvent);
     expect(formMock).not.toHaveBeenCalled();
+  });
+
+  it('rota el banner entre los eventos destacados', () => {
+    vi.useFakeTimers();
+    setDom(IDS);
+    const view = new EventBoardView();
+    const featured2 = buildEvent({ id: 6, name: 'Destacado 2', featured: true });
+    view.renderEvents([featuredEvent, featured2, normalEvent]);
+
+    expect(bannerMock).toHaveBeenCalledTimes(1);
+    expect(bannerMock).toHaveBeenNthCalledWith(1, featuredEvent);
+
+    vi.advanceTimersByTime(6000);
+    expect(bannerMock).toHaveBeenCalledTimes(2);
+    expect(bannerMock).toHaveBeenNthCalledWith(2, featured2);
+
+    vi.advanceTimersByTime(6000);
+    expect(bannerMock).toHaveBeenNthCalledWith(3, featuredEvent);
+    vi.useRealTimers();
+  });
+
+  it('detiene la rotación al mostrar el estado vacío', () => {
+    vi.useFakeTimers();
+    setDom(IDS);
+    const view = new EventBoardView();
+    const featured2 = buildEvent({ id: 6, name: 'Destacado 2', featured: true });
+    view.renderEvents([featuredEvent, featured2]);
+    expect(bannerMock).toHaveBeenCalledTimes(1);
+
+    view.showEmpty();
+    vi.advanceTimersByTime(12000);
+    expect(bannerMock).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it('pausa la rotación con el mouse y la reanuda al salir', () => {
+    vi.useFakeTimers();
+    setDom(IDS);
+    const view = new EventBoardView();
+    const featured2 = buildEvent({ id: 6, name: 'Destacado 2', featured: true });
+    view.renderEvents([featuredEvent, featured2]);
+
+    const banner = getEl('contenedor-banner');
+    banner.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(12000);
+    expect(bannerMock).toHaveBeenCalledTimes(1);
+
+    banner.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(6000);
+    expect(bannerMock).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it('no rota si el usuario prefiere movimiento reducido', () => {
+    vi.useFakeTimers();
+    setDom(IDS);
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: true }),
+    });
+    const view = new EventBoardView();
+    const featured2 = buildEvent({ id: 6, name: 'Destacado 2', featured: true });
+    view.renderEvents([featuredEvent, featured2]);
+
+    expect(bannerMock).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(12000);
+    expect(bannerMock).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });
