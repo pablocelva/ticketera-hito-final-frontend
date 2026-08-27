@@ -33,24 +33,26 @@ const toolbarUpdateMock = vi.mocked(updateEventToolbarElement);
 
 function buildEvent(overrides: Partial<Event> = {}): Event {
   return {
-    id: 'evt-1',
-    title: 'Noche Electrónica',
+    id: 1,
+    code: 'evt-1',
+    cityId: 1,
+    cityName: 'Santiago',
+    name: 'Noche Electrónica',
     artist: 'Los Sintetizadores',
     venue: 'La Media Torta',
-    city: 'Santiago',
-    date: new Date('2026-09-12T21:00:00'),
-    time: '21:00',
+    eventDate: new Date('2026-09-12T21:00:00'),
+    eventTime: '21:00',
     price: 45000,
     capacity: 500,
     ticketsSold: 190,
     status: EventStatus.ON_SALE,
-    isFeatured: false,
+    featured: false,
     ...overrides,
   };
 }
 
-const featuredEvent = buildEvent({ id: 'evt-f', title: 'Destacado', isFeatured: true });
-const normalEvent = buildEvent({ id: 'evt-2', title: 'Normal' });
+const featuredEvent = buildEvent({ id: 5, name: 'Destacado', featured: true });
+const normalEvent = buildEvent({ id: 2, name: 'Normal' });
 
 const IDS = ['contenedor-banner', 'contenedor-cartelera', 'contador-fechas', 'contenedor-reserva', 'contenedor-filtros'];
 
@@ -95,7 +97,7 @@ describe('EventBoardView', () => {
     cardMock.mockImplementation((event: Event) => {
       const article = document.createElement('article');
       article.className = 'card';
-      article.setAttribute('data-id', event.id);
+      article.setAttribute('data-id', String(event.id));
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = 'Comprar Entradas';

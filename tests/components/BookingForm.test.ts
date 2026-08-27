@@ -11,18 +11,20 @@ import { BookingService } from '../../src/services/booking.service';
 const mockedCreateBooking = vi.mocked(BookingService.createBooking);
 
 const mockEvent: Event = {
-  id: 'evt-1',
-  title: 'Noche Electrónica',
+  id: 1,
+  code: 'evt-1',
+  cityId: 1,
+  cityName: 'Bogotá',
+  name: 'Noche Electrónica',
   artist: 'Los Sintetizadores',
   venue: 'La Media Torta',
-  city: 'Bogotá',
-  date: new Date('2026-09-12T21:00:00'),
-  time: '21:00',
+  eventDate: new Date('2026-09-12T21:00:00'),
+  eventTime: '21:00',
   price: 45000,
   capacity: 500,
   ticketsSold: 190,
   status: EventStatus.ON_SALE,
-  isFeatured: false,
+  featured: false,
 };
 
 function fillInputs(
@@ -250,8 +252,31 @@ describe('BookingForm Component', () => {
 
     const freshForm = document.body.querySelector('#form-reserva');
     expect(freshForm).not.toBeNull();
-    expect(freshForm?.getAttribute('data-event-id')).toBe('evt-1');
+    expect(freshForm?.getAttribute('data-event-id')).toBe(1);
 
     document.body.innerHTML = '';
+  });
+
+  it('debe enviar el eventId como número (id del backend, no el code)', async () => {
+    mockedCreateBooking.mockResolvedValue({
+      id: 'bk-3',
+      eventId: '1',
+      customerName: 'Ana',
+      customerEmail: 'fan@correo.com',
+      quantity: 2,
+      unitPrice: 45000,
+      totalPrice: 90000,
+      status: BookingStatus.CONFIRMED,
+      createdAt: new Date(),
+    });
+
+    const el = createBookingFormElement(mockEvent);
+    fillInputs(el, { name: 'Ana', email: 'fan@correo.com', quantity: '2' });
+    submitForm(el);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(mockedCreateBooking).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: 1 }),
+    );
   });
 });

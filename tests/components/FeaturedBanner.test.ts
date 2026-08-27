@@ -4,18 +4,20 @@ import { EventStatus, type Event } from '../../src/models';
 
 function buildEvent(overrides: Partial<Event> = {}): Event {
   return {
-    id: 'evt-1',
-    title: 'Latam Tour 2026',
+    id: 1,
+    code: 'evt-1',
+    cityId: 1,
+    cityName: 'Santiago',
+    name: 'Latam Tour 2026',
     artist: 'Elena Pinderhughes',
     venue: 'Teatro Municipal de Santiago',
-    city: 'Santiago',
-    date: new Date('2026-10-10T20:00:00'),
-    time: '20:00',
+    eventDate: new Date('2026-10-10T20:00:00'),
+    eventTime: '20:00',
     price: 45000,
     capacity: 500,
     ticketsSold: 190,
     status: EventStatus.ON_SALE,
-    isFeatured: true,
+    featured: true,
     ...overrides,
   };
 }
@@ -25,7 +27,7 @@ describe('FeaturedBanner', () => {
     const el = createFeaturedBannerElement(buildEvent());
 
     expect(el.tagName).toBe('SECTION');
-    expect(el.innerHTML).toContain('data-id="evt-1"');
+    expect(el.innerHTML).toContain('data-id="1"');
     expect(el.textContent).toContain('EVENTO DESTACADO');
     expect(el.textContent).toContain('Latam Tour 2026');
     expect(el.textContent).toContain('Elena Pinderhughes');

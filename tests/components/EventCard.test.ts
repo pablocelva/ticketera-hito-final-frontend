@@ -15,18 +15,20 @@ vi.mock('../../src/utils/icon.utils', async (importOriginal) => {
 
 function buildEvent(overrides: Partial<Event> = {}): Event {
   return {
-    id: 'evt-1',
-    title: 'Noche Electrónica',
+    id: 1,
+    code: 'evt-1',
+    cityId: 1,
+    cityName: 'Santiago',
+    name: 'Noche Electrónica',
     artist: 'Los Sintetizadores',
     venue: 'La Media Torta',
-    city: 'Santiago',
-    date: new Date('2026-09-12T21:00:00'),
-    time: '21:00',
+    eventDate: new Date('2026-09-12T21:00:00'),
+    eventTime: '21:00',
     price: 45000,
     capacity: 500,
     ticketsSold: 190,
     status: EventStatus.ON_SALE,
-    isFeatured: false,
+    featured: false,
     ...overrides,
   };
 }
@@ -68,7 +70,7 @@ describe('EventCard', () => {
     expect(html).toContain('disabled');
   });
 
-  it('muestra datos del evento: título, artista, fecha, lugar y precio', () => {
+  it('muestra datos del evento: nombre, artista, fecha, lugar y precio', () => {
     const html = generateEventCardHtml(buildEvent());
     expect(html).toContain('Noche Electrónica');
     expect(html).toContain('Los Sintetizadores');
@@ -76,7 +78,7 @@ describe('EventCard', () => {
     expect(html).toContain('Santiago');
     expect(html).toContain('21:00');
     expect(html).toContain('Quedan 310 entradas');
-    expect(html).toContain('data-id="evt-1"');
+    expect(html).toContain('data-id="1"');
   });
 
   it('indica la última entrada cuando solo queda una', () => {
@@ -104,7 +106,7 @@ describe('EventCard', () => {
   it('createEventCardElement devuelve un <article> con data-id', () => {
     const el = createEventCardElement(buildEvent());
     expect(el.tagName).toBe('ARTICLE');
-    expect(el.getAttribute('data-id')).toBe('evt-1');
+    expect(el.getAttribute('data-id')).toBe('1');
     expect(el.textContent).toContain('Comprar Entradas');
   });
 

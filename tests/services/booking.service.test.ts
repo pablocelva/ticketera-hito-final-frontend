@@ -6,7 +6,7 @@ import {
 import { BookingStatus, type CreateBookingRequest } from '../../src/models';
 
 const payload: CreateBookingRequest = {
-  eventId: 'evt-1',
+  eventId: 1,
   customerName: 'Ana',
   customerEmail: 'fan@correo.com',
   quantity: 2,
@@ -22,7 +22,7 @@ function okResponse(): { ok: true; status: number; json: () => Promise<object> }
       eventId: 'evt-1',
       customerName: 'Ana',
       customerEmail: 'fan@correo.com',
-      quantity: 2,
+      ticketsPurchased: 2,
       unitPrice: 45000,
       totalPrice: 90000,
       status: 'CONFIRMED',
@@ -317,5 +317,21 @@ describe('BookingService', () => {
     expect(booking.totalPrice).toBe(0);
     expect(booking.status).toBe(BookingStatus.PENDING);
     expect(booking.createdAt).toBeInstanceOf(Date);
+  });
+
+  it('debe mostrar el mensaje de stock insuficiente cuando el servidor responde 422', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 422,
+        statusText: 'Unprocessable Entity',
+        text: async () => JSON.stringify({ error: 'Stock insuficiente' }),
+      }),
+    );
+
+    await expect(BookingService.createBooking(payload, 0)).rejects.toThrow(
+      'No hay entradas suficientes',
+    );
   });
 });

@@ -2,166 +2,87 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { EventService, parseEvent } from '../../src/services/event.service';
 import { EventStatus, type Event } from '../../src/models';
 
+const cityNames = new Map<number, string>([
+  [1, 'Bogotá'],
+  [2, 'Lima'],
+]);
+
 const rawEvents = [
-  {
-    id: '1',
-    title: 'Noche Electrónica',
-    artist: 'Los Sintetizadores',
-    venue: 'La Media Torta',
-    city: 'Bogotá',
-    date: '2026-09-12T21:00:00',
-    time: '21:00',
-    price: 45000,
-    capacity: 500,
-    ticketsSold: 190,
-    status: 'ON_SALE',
-    isFeatured: true,
-  },
-  {
-    id: '2',
-    title: 'Jazz Fusión',
-    artist: 'Trío Horizontes',
-    status: 'DESCONOCIDO',
-  },
+  { id: 1, code: 'evt-1', name: 'Noche Electrónica', artist: 'Los Sintetizadores',
+    venue: 'La Media Torta', cityId: 1, eventDate: '2026-09-12T21:00:00',
+    eventTime: '21:00', price: 45000, capacity: 500, ticketsSold: 190,
+    status: 'ON_SALE', featured: true },
+  { id: 2, code: 'evt-2', name: 'Jazz Fusión', artist: 'Trío Horizontes',
+    status: 'DESCONOCIDO' },
+];
+const rawCities = [
+  { id: 1, code: 'BOG', name: 'Bogotá' },
+  { id: 2, code: 'LIM', name: 'Lima' },
 ];
 
 function buildEvent(overrides: Partial<Event> = {}): Event {
   return {
-    id: 'evt-1',
-    title: 'Noche Electrónica',
-    artist: 'Los Sintetizadores',
-    venue: 'La Media Torta',
-    city: 'Bogotá',
-    date: new Date('2026-09-12T21:00:00'),
-    time: '21:00',
-    price: 45000,
-    capacity: 500,
-    ticketsSold: 190,
-    status: EventStatus.ON_SALE,
-    isFeatured: false,
+    id: 1, code: 'evt-1', cityId: 1, cityName: 'Bogotá',
+    name: 'Noche Electrónica', venue: 'La Media Torta',
+    capacity: 500, ticketsSold: 190, artist: 'Los Sintetizadores',
+    eventDate: new Date('2026-09-12T21:00:00'), eventTime: '21:00',
+    price: 45000, status: EventStatus.ON_SALE, featured: false,
     ...overrides,
   };
 }
 
+function stubApiOk() {
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => rawEvents })
+    .mockResolvedValueOnce({ ok: true, json: async () => rawCities }));
+}
+
 describe('EventService', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
+  afterEach(() => vi.unstubAllGlobals());
 
-  it('debe mapear eventos desde la API respetando la interfaz (sin any)', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({ ok: true, json: async () => rawEvents }),
-    );
-
-    const events = await EventService.getAllEvents(0);
-
+  it('mapea eventos del backend: name, cityId→cityName, eventDate, eventTime, featured', async () => {
+    stubApiOk();
+    const events = await EventService.getAllEvents();
     expect(events).toHaveLength(2);
-    expect(events[0].status).toBe(EventStatus.ON_SALE);
-    expect(events[0].isFeatured).toBe(true);
-    expect(events[0].date).toBeInstanceOf(Date);
-    // Valores por defecto para datos incompletos
-    expect(events[1].venue).toBe('Sede por confirmar');
+    expect(events[0].name).toBe('Noche Electrónica');
+    expect(events[0].cityName).toBe('Bogotá');
+    expect(events[0].cityId).toBe(1);
+    expect(events[0].featured).toBe(true);
+    expect(events[0].eventDate).toBeInstanceOf(Date);
+    expect(events[0].eventTime).toBe('21:00');
+    expect(events[1].cityName).toBe('Ciudad por confirmar');
     expect(events[1].status).toBe(EventStatus.SCHEDULED);
   });
 
-  it('debe caer al respaldo estático si la API devuelve un cuerpo inválido', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn()
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ error: 'x' }) })
-        .mockResolvedValueOnce({ ok: true, json: async () => rawEvents }),
-    );
-
-    const events = await EventService.getAllEvents(0);
-
-    expect(events).toHaveLength(2);
-    expect(events[0].status).toBe(EventStatus.ON_SALE);
+  it('lanza error si la API de eventos falla', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 500, statusText: 'Server Error' })
+      .mockResolvedValueOnce({ ok: true, json: async () => rawCities }));
+    await expect(EventService.getAllEvents()).rejects.toThrow('Error HTTP');
   });
 
-  it('debe caer al respaldo estático cuando la API responde 500', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn()
-        .mockResolvedValueOnce({ ok: false, status: 500, statusText: 'Server Error' })
-        .mockResolvedValueOnce({ ok: true, json: async () => rawEvents }),
-    );
-
-    const events = await EventService.getAllEvents(0);
-    expect(events.length).toBeGreaterThan(0);
-  });
-
-  it('debe caer al respaldo estático cuando la red falla (TypeError)', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn()
-        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-        .mockResolvedValueOnce({ ok: true, json: async () => rawEvents }),
-    );
-
-    const events = await EventService.getAllEvents(0);
-    expect(events.length).toBeGreaterThan(0);
-  });
-
-  it('debe lanzar error si API y respaldo fallan', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn()
-        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-        .mockResolvedValueOnce({ ok: false, status: 404, statusText: 'Not Found' }),
-    );
-
-    await expect(EventService.getAllEvents(0)).rejects.toThrow();
-  });
-
-  it('debe lanzar error si el respaldo devuelve un cuerpo inválido', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn()
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ error: 'x' }) })
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ nope: true }) }),
-    );
-
-    await expect(EventService.getAllEvents(0)).rejects.toThrow(
-      'respaldo no tiene un formato válido',
-    );
-  });
-
-  it('debe respetar el delay simulado cuando es mayor a cero', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({ ok: true, json: async () => rawEvents }),
-    );
-
-    const events = await EventService.getAllEvents(1);
-
-    expect(events).toHaveLength(2);
-  });
-
-  it('parseEvent debe rechazar entradas que no sean objetos', () => {
+  it('parseEvent rechaza entradas que no sean objetos', () => {
     expect(() => parseEvent(null)).toThrow('se esperaba un objeto');
   });
 
-  it('getFeaturedEvent prioriza el evento destacado', () => {
-    const featured = buildEvent({ id: 'evt-f', isFeatured: true });
-    const normal = buildEvent({ id: 'evt-n' });
-    expect(EventService.getFeaturedEvent([normal, featured])?.id).toBe('evt-f');
+  it('parseEvent resuelve cityId→cityName con el map', () => {
+    const e = parseEvent({ id: 5, name: 'Jazz', cityId: 2 }, cityNames);
+    expect(e.cityName).toBe('Lima');
+    expect(e.cityId).toBe(2);
   });
 
-  it('getGridEvents excluye el destacado cuando hay más de un evento', () => {
-    const featured = buildEvent({ id: 'evt-f', isFeatured: true });
-    const normal = buildEvent({ id: 'evt-n' });
-    const grid = EventService.getGridEvents([featured, normal]);
-    expect(grid).toHaveLength(1);
-    expect(grid[0].id).toBe('evt-n');
+  it('parseEvent usa el cityId como fallback si no está en el map', () => {
+    const e = parseEvent({ id: 6, name: 'Jazz', cityId: 99 }, cityNames);
+    expect(e.cityName).toBe('99');
   });
 
-  it('debe calcular disponibilidad y featured/grid', () => {
-    const ev = buildEvent();
-    expect(EventService.getAvailableTickets(ev)).toBe(310);
-    expect(EventService.hasAvailability(ev)).toBe(true);
+  it('getFeaturedEvent / getGridEvents / disponibilidad', () => {
+    const featured = buildEvent({ id: 1, featured: true });
+    const normal = buildEvent({ id: 2, featured: false });
+    expect(EventService.getFeaturedEvent([normal, featured])?.id).toBe(1);
+    expect(EventService.getGridEvents([featured, normal])).toHaveLength(1);
+    expect(EventService.getAvailableTickets(buildEvent())).toBe(310);
+    expect(EventService.hasAvailability(buildEvent())).toBe(true);
     expect(EventService.getFeaturedEvent([])).toBeNull();
-    expect(EventService.getFeaturedEvent([ev])?.id).toBe('evt-1');
-    expect(EventService.getGridEvents([ev])).toHaveLength(1);
   });
 });
