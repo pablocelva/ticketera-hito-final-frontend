@@ -252,7 +252,7 @@ describe('BookingForm Component', () => {
 
     const freshForm = document.body.querySelector('#form-reserva');
     expect(freshForm).not.toBeNull();
-    expect(freshForm?.getAttribute('data-event-id')).toBe(1);
+    expect(freshForm?.getAttribute('data-event-id')).toBe('1');
 
     document.body.innerHTML = '';
   });

@@ -50,7 +50,7 @@ export function parseEvent(
     id,
     code: asString(item.code, ''),
     cityId,
-    cityName: asCityName({ ...item, cityId }, cityNames),
+    cityName: asCityName(item, cityNames),
     name: asString(item.name, 'Evento sin título'),
     venue: asString(item.venue, 'Sede por confirmar'),
     capacity: asNumber(item.capacity, 0),
