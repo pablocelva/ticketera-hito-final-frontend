@@ -103,6 +103,18 @@ describe('EventCard', () => {
     expect(html).toContain('Información del evento no disponible');
   });
 
+  it('muestra el botón Editar cuando adminMode está activo', () => {
+    const html = generateEventCardHtml(buildEvent(), { adminMode: true });
+    expect(html).toContain('data-action="editar"');
+    expect(html).toContain('aria-label="Editar evento Noche Electrónica"');
+    expect(html).toContain('<span>Editar</span>');
+  });
+
+  it('no muestra el botón Editar cuando adminMode es false', () => {
+    const html = generateEventCardHtml(buildEvent(), { adminMode: false });
+    expect(html).not.toContain('data-action="editar"');
+  });
+
   it('createEventCardElement devuelve un <article> con data-id', () => {
     const el = createEventCardElement(buildEvent());
     expect(el.tagName).toBe('ARTICLE');

@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   XCircle,
   AlertTriangle,
+  Pencil,
 } from 'lucide';
 
 interface StatusConfig {
@@ -20,6 +21,10 @@ interface StatusConfig {
   buttonDisabled: boolean;
   buttonClass: string;
   icon: IconDefinition;
+}
+
+export interface EventCardOptions {
+  adminMode?: boolean;
 }
 
 function getStatusConfig(status: EventStatus): StatusConfig {
@@ -104,7 +109,10 @@ function getStatusConfig(status: EventStatus): StatusConfig {
   }
 }
 
-export function generateEventCardHtml(event: Event): string {
+export function generateEventCardHtml(
+  event: Event,
+  options?: EventCardOptions,
+): string {
   if (!event) {
     return `
       <article class="h-full bg-zinc-950 border border-violet-600/40 rounded-xl p-5 text-center text-violet-400 flex flex-col justify-center">
@@ -178,16 +186,33 @@ export function generateEventCardHtml(event: Event): string {
             ${renderIcon(config.icon, 'w-3.5 h-3.5')}
             <span>${config.buttonText}</span>
           </button>
+          ${
+            options?.adminMode === true
+              ? `
+          <button
+            type="button"
+            data-action="editar"
+            class="w-full mt-2 inline-flex items-center justify-center gap-2 py-1.5 px-3 rounded-lg bg-zinc-900 hover:bg-violet-500/20 text-violet-300 border border-violet-700/60 font-bold text-[11px] uppercase tracking-wider transition-colors cursor-pointer"
+            aria-label="Editar evento ${event.name}"
+          >
+            ${renderIcon(Pencil, 'w-3.5 h-3.5')}
+            <span>Editar</span>
+          </button>`
+              : ''
+          }
         </footer>
       </div>
     </article>
   `;
 }
 
-export function createEventCardElement(event: Event): HTMLElement {
+export function createEventCardElement(
+  event: Event,
+  options?: EventCardOptions,
+): HTMLElement {
   try {
     const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = generateEventCardHtml(event).trim();
+    tempDiv.innerHTML = generateEventCardHtml(event, options).trim();
     const element = tempDiv.firstElementChild as HTMLElement | null;
     // c8 ignore next 2 -- guardia inalcanzable: el HTML siempre genera un elemento
     if (!element) {

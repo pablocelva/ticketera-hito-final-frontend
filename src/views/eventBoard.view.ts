@@ -34,7 +34,7 @@ export class EventBoardView {
     this.contadorContainer = document.getElementById('contador-fechas');
     this.bookingContainer = document.getElementById('contenedor-reserva');
     this.filterContainer = document.getElementById('contenedor-filtros');
-    
+
     if (this.bannerContainer !== null) {
       this.bannerContainer.addEventListener('mouseenter', () => {
         this.bannerHovering = true;

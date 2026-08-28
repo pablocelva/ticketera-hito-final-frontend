@@ -1,6 +1,7 @@
 import { type Event, EventStatus } from '../models';
 import { APP_CONFIG } from '../config/app.config';
 import { parseJsonResponse } from '../utils/http.utils';
+import { AdminAuthService } from './auth.service';
 
 function isEventRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -146,4 +147,144 @@ export class EventService {
   static hasAvailability(event: Event): boolean {
     return this.getAvailableTickets(event) > 0;
   }
+
+  static getCityOptions(events: Event[]): CityOption[] {
+    const map = new Map<number, string>();
+    for (const event of events) {
+      if (!map.has(event.cityId)) {
+        map.set(event.cityId, event.cityName);
+      }
+    }
+    return Array.from(map, ([id, name]) => ({ id, name }));
+  }
+
+  static async createEvent(payload: CreateEventPayload): Promise<Event> {
+    const response = await sendAdminRequest(APP_CONFIG.EVENTS_ENDPOINT, 'POST', payload);
+    const rawData: unknown = await parseJsonResponse(
+      response,
+      'El servidor no respondió con un formato válido.',
+    );
+    return parseEvent(rawData);
+  }
+
+  static async updateEvent(id: number, payload: UpdateEventPayload): Promise<Event> {
+    const response = await sendAdminRequest(`${APP_CONFIG.EVENTS_ENDPOINT}/${id}`, 'PUT', payload);
+    const rawData: unknown = await parseJsonResponse(
+      response,
+      'El servidor no respondió con un formato válido.',
+    );
+    return parseEvent(rawData);
+  }
+}
+
+export interface CityOption {
+  id: number;
+  name: string;
+}
+
+export interface CreateEventPayload {
+  cityId: number;
+  name: string;
+  venue: string;
+  capacity: number;
+  artist: string;
+  eventDate: string;
+  eventTime: string;
+  price: number;
+  imageUrl: string;
+  featured: boolean;
+  status: EventStatus;
+}
+
+export type UpdateEventPayload = Omit<CreateEventPayload, 'cityId'>;
+
+export class AdminRequestError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+interface AdminFailureInfo {
+  isJsonApi: boolean;
+  serverMessage?: string;
+}
+
+async function readAdminFailure(response: Response): Promise<AdminFailureInfo> {
+  let raw: string;
+  try {
+    raw = await response.text();
+  } catch {
+    return { isJsonApi: false };
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(raw) as unknown;
+  } catch {
+    return { isJsonApi: false };
+  }
+  if (!isEventRecord(data)) {
+    return { isJsonApi: true };
+  }
+  const message = asString(data.message, '');
+  return message !== ''
+    ? { isJsonApi: true, serverMessage: message }
+    : { isJsonApi: true };
+}
+
+function buildAdminErrorMessage(
+  status: number,
+  serverMessage: string | undefined,
+): string {
+  if (status === 400) {
+    return 'Los datos del evento no son válidos. Revisa los campos e inténtalo de nuevo.';
+  }
+  if (status === 401) {
+    return 'Las credenciales de administrador no son válidas.';
+  }
+  if (status === 404) {
+    return 'El evento solicitado no existe.';
+  }
+  if (status === 409) {
+    return 'No se puede completar la acción: el evento tiene entradas vendidas.';
+  }
+  if (status === 422) {
+    return 'No se pudo completar la acción por una regla de negocio.';
+  }
+  if (status >= 500) {
+    return 'Ocurrió un error en el servidor al procesar la solicitud.';
+  }
+  return serverMessage ?? 'No fue posible completar la operación. Inténtalo nuevamente.';
+}
+
+async function sendAdminRequest(
+  url: string,
+  method: 'POST' | 'PUT',
+  payload?: unknown,
+): Promise<Response> {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...AdminAuthService.getAuthHeaders(),
+    },
+    // c8 ignore next -- las operaciones públicas siempre envían payload
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const { isJsonApi, serverMessage } = await readAdminFailure(response);
+    if (!isJsonApi) {
+      throw new AdminRequestError(
+        response.status,
+        'El servidor no respondió con un formato válido.',
+      );
+    }
+    throw new AdminRequestError(
+      response.status,
+      buildAdminErrorMessage(response.status, serverMessage),
+    );
+  }
+  return response;
 }

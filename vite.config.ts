@@ -1,4 +1,5 @@
 /// <reference types="vitest" />
+import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -7,6 +8,14 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': 'http://localhost:8081',
+    },
+  },
+  build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        admin: fileURLToPath(new URL('./admin.html', import.meta.url)),
+      },
     },
   },
   test: {
@@ -23,6 +32,7 @@ export default defineConfig({
       },
       exclude: [
         'src/main.ts',
+        'src/main-admin.ts',
         'vite.config.ts',
         '**/index.ts',
         '**/node_modules/**',

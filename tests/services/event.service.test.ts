@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { EventService, parseEvent } from '../../src/services/event.service';
+import {
+  AdminRequestError,
+  EventService,
+  parseEvent,
+  type CreateEventPayload,
+  type UpdateEventPayload,
+} from '../../src/services/event.service';
+import { AdminAuthService } from '../../src/services/auth.service';
+import { APP_CONFIG } from '../../src/config/app.config';
 import { EventStatus, type Event } from '../../src/models';
 
 const cityNames = new Map<number, string>([
@@ -38,7 +46,10 @@ function stubApiOk() {
 }
 
 describe('EventService', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+  });
 
   it('mapea eventos del backend: name, cityId→cityName, eventDate, eventTime, featured', async () => {
     stubApiOk();
@@ -63,6 +74,7 @@ describe('EventService', () => {
 
   it('parseEvent rechaza entradas que no sean objetos', () => {
     expect(() => parseEvent(null)).toThrow('se esperaba un objeto');
+    expect(() => parseEvent([] as unknown)).toThrow('se esperaba un objeto');
   });
 
   it('parseEvent resuelve cityId→cityName con el map', () => {
@@ -132,8 +144,172 @@ describe('EventService', () => {
     expect(result.size).toBe(1);
   });
 
+  it('parseCityNames salta items null y acepta ids numéricos', async () => {
+    const result = await EventService.parseCityNames({
+      ok: true,
+      json: async () => [null, { id: 5, name: 'Quito' }],
+    } as unknown as Response);
+    expect(result.get(5)).toBe('Quito');
+    expect(result.size).toBe(1);
+  });
+
   it('parseEvent conserva imageUrl cuando viene', () => {
     const e = parseEvent({ id: 9, name: 'X', cityId: 1, imageUrl: '/x.webp' }, cityNames);
     expect(e.imageUrl).toBe('/x.webp');
+  });
+
+  describe('operaciones de administración', () => {
+    const createPayload = (): CreateEventPayload => ({
+      cityId: 1,
+      name: 'Noche Electrónica',
+      venue: 'La Media Torta',
+      capacity: 500,
+      artist: 'Los Sintetizadores',
+      eventDate: '2026-09-12T21:00',
+      eventTime: '21:00',
+      price: 45000,
+      imageUrl: '/images/electronica.webp',
+      featured: true,
+      status: EventStatus.ON_SALE,
+    });
+
+    const updatePayload = (): UpdateEventPayload => ({
+      name: 'Noche Electrónica',
+      venue: 'La Media Torta',
+      capacity: 500,
+      artist: 'Los Sintetizadores',
+      eventDate: '2026-09-12T21:00',
+      eventTime: '21:00',
+      price: 45000,
+      imageUrl: '/images/electronica.webp',
+      featured: true,
+      status: EventStatus.ON_SALE,
+    });
+
+    const stubAdminFailure = (status: number, text: () => Promise<string>): void => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, text }));
+    };
+
+    it('getCityOptions genera opciones únicas por ciudad', () => {
+      const events = [
+        buildEvent({ id: 1, cityId: 2, cityName: 'Lima' }),
+        buildEvent({ id: 2, cityId: 2, cityName: 'Lima' }),
+        buildEvent({ id: 3, cityId: 1, cityName: 'Bogotá' }),
+      ];
+      expect(EventService.getCityOptions(events)).toEqual([
+        { id: 2, name: 'Lima' },
+        { id: 1, name: 'Bogotá' },
+      ]);
+    });
+
+    it('createEvent hace POST con Basic Auth y el payload', async () => {
+      sessionStorage.clear();
+      AdminAuthService.login('admin', 'admin');
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 10, name: 'Noche Electrónica', venue: 'La Media Torta', capacity: 500,
+          cityId: 1, eventDate: '2026-09-12T21:00:00', eventTime: '21:00',
+          price: 45000, ticketsSold: 0, status: 'ON_SALE', featured: true,
+        }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const created = await EventService.createEvent(createPayload());
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        APP_CONFIG.EVENTS_ENDPOINT,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Basic YWRtaW46YWRtaW4=',
+          },
+          body: JSON.stringify(createPayload()),
+        },
+      );
+      expect(created.id).toBe(10);
+      expect(created.name).toBe('Noche Electrónica');
+    });
+
+    it('updateEvent hace PUT sin Authorization si no hay sesión', async () => {
+      sessionStorage.clear();
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 7, name: 'Jazz Fusión', venue: 'Club', capacity: 200,
+          cityId: 2, eventDate: '2026-10-01T20:00:00', eventTime: '20:00',
+          price: 100, ticketsSold: 0, status: 'SCHEDULED', featured: false,
+        }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const updated = await EventService.updateEvent(7, updatePayload());
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${APP_CONFIG.EVENTS_ENDPOINT}/7`,
+        expect.objectContaining({ method: 'PUT' }),
+      );
+      expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+        headers: { 'Content-Type': 'application/json' },
+      });
+      expect(updated.id).toBe(7);
+    });
+
+    const errorCases: Array<[number, string]> = [
+      [400, 'Los datos del evento no son válidos.'],
+      [401, 'Las credenciales de administrador no son válidas.'],
+      [404, 'El evento solicitado no existe.'],
+      [409, 'el evento tiene entradas vendidas'],
+      [422, 'regla de negocio'],
+      [500, 'Ocurrió un error en el servidor'],
+    ];
+
+    it.each(errorCases)(
+      'mapea el error HTTP %i a un mensaje claro',
+      async (status, expected) => {
+        stubAdminFailure(status, async () => JSON.stringify({ message: '' }));
+        const promise = EventService.createEvent(createPayload());
+        await expect(promise).rejects.toBeInstanceOf(AdminRequestError);
+        await expect(promise).rejects.toThrow(expected);
+      },
+    );
+
+    it('usa el mensaje del servidor para estados no estándar', async () => {
+      stubAdminFailure(418, async () => JSON.stringify({ message: 'Soy una tetera' }));
+      await expect(EventService.createEvent(createPayload())).rejects.toThrow('Soy una tetera');
+    });
+
+    it('usa el mensaje por defecto si la respuesta JSON no trae message', async () => {
+      stubAdminFailure(429, async () => JSON.stringify([1, 2]));
+      await expect(EventService.createEvent(createPayload())).rejects.toThrow(
+        'No fue posible completar la operación',
+      );
+    });
+
+    it('falla con mensaje de formato si el body no es JSON', async () => {
+      stubAdminFailure(422, async () => 'no-json');
+      await expect(EventService.createEvent(createPayload())).rejects.toThrow(
+        'no respondió con un formato válido',
+      );
+    });
+
+    it('falla con mensaje de formato si no se puede leer el body', async () => {
+      stubAdminFailure(500, async () => {
+        throw new Error('net');
+      });
+      await expect(EventService.createEvent(createPayload())).rejects.toThrow(
+        'no respondió con un formato válido',
+      );
+    });
+
+    it('expone el status HTTP en AdminRequestError', async () => {
+      stubAdminFailure(409, async () => JSON.stringify({ message: '' }));
+      const error: unknown = await EventService.createEvent(createPayload()).catch(
+        (e: unknown) => e,
+      );
+      expect(error).toBeInstanceOf(AdminRequestError);
+      expect((error as AdminRequestError).status).toBe(409);
+    });
   });
 });
