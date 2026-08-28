@@ -7,11 +7,11 @@
 ![Vitest](https://img.shields.io/badge/Vitest-4.1.10%2B-6E9F18?logo=vitest&logoColor=white)
 ![JSDOM](https://img.shields.io/badge/entorno-JSDOM-3E4348?logo=jsdom&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-API%20REST-6DB33F?logo=spring&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-150%2F150-25A162?logo=vitest&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-225%2F225-25A162?logo=vitest&logoColor=white)
 ![Cobertura](https://img.shields.io/badge/cobertura-100%25-brightgreen)
 
 Plataforma interactiva de venta de entradas para eventos independientes: consulta la cartelera,
-explora el evento destacado y reserva entradas en línea.
+explora el evento destacado, reserva entradas en línea y administra los eventos desde `/admin`.
 
 Es el frontend del proyecto integrador del **Hito Final**. Consume la **API REST real del backend
 Spring Boot** (`ticketera-backend`): la cartelera proviene de PostgreSQL, los nombres de ciudad se
@@ -35,8 +35,9 @@ Repositorios que sirven de base a este proyecto:
 
 ## Integración con el backend
 
-- Endpoints consumidos: `GET /api/v1/events`, `GET /api/v1/cities`, `POST /api/v1/orders` y
-  `GET /api/v1/events/{id}/tickets`.
+- Endpoints consumidos: `GET /api/v1/events`, `GET /api/v1/cities`, `POST /api/v1/orders`,
+  `GET /api/v1/events/{id}/tickets` y, desde el panel admin, `POST /api/v1/events` /
+  `PUT /api/v1/events/{id}`.
 - **Catálogo y creación de reservas son rutas públicas** (`permitAll()` en `SecurityConfig`); el resto
   del API está protegido con **HTTP Basic** y las rutas de Swagger quedan restringidas en el perfil
   `prod`.
@@ -49,6 +50,8 @@ Repositorios que sirven de base a este proyecto:
 | `GET` | `/api/v1/events` | Cartelera (`200`, array de `EventResponse`) |
 | `GET` | `/api/v1/cities` | Ciudades (`200`, array `{ id, code, name }`) |
 | `POST` | `/api/v1/orders` | Reserva (`201` / `400` payload inválido / `404` evento inexistente / `422` sin stock) |
+| `POST` | `/api/v1/events` | Crear evento (`201`; requiere Basic del administrador) |
+| `PUT` | `/api/v1/events/{id}` | Actualizar evento (`200`; requiere Basic del administrador) |
 
 Prueba rápida del contrato real:
 
@@ -82,22 +85,26 @@ ticketera-frontend/
 ├── README.md
 ├── package.json
 ├── tsconfig.json
-├── vite.config.ts            # Tailwind plugin, proxy /api → :8081, config de Vitest
-├── index.html
+├── vite.config.ts            # Tailwind plugin, proxy /api → :8081, multi-entry (main + admin), Vitest
+├── index.html                # página pública (cartelera + reservas)
+├── admin.html                # página de administración (/admin)
 ├── public/
 │   ├── images/               # imágenes de los artistas + placeholder.svg
 │   ├── icons.svg
 │   └── favicon.svg
 ├── src/
-│   ├── main.ts               # bootstrap asíncrono (Top-Level Await)
+│   ├── main.ts               # bootstrap asíncrono (Top-Level Await) — página pública
+│   ├── main-admin.ts         # bootstrap del panel admin (gate de login)
 │   ├── config/app.config.ts  # endpoints, moneda, delay simulado
 │   ├── models/               # interfaces + enums (Event, Booking, ...)
-│   ├── services/             # fetch asíncrono + parseo tipado
-│   ├── views/eventBoard.view.ts
-│   ├── components/           # EventCard, FeaturedBanner, BookingForm, skeletons, states, EventToolbar, Footer
+│   ├── services/             # fetch asíncrono + parseo tipado (+ admin/auth)
+│   ├── views/
+│   │   ├── eventBoard.view.ts # cartelera pública
+│   │   └── adminBoard.view.ts # grilla admin + editor de eventos
+│   ├── components/           # EventCard, FeaturedBanner, BookingForm, skeletons, states, EventToolbar, Footer, AdminPanel
 │   ├── utils/                # fechas, moneda, iconos, validaciones, filtros
 │   └── styles/global.css     # tema y animaciones (Tailwind v4)
-└── tests/                    # 18 archivos: utils, config, services, components, views
+└── tests/                    # 21 archivos: utils, config, services, components, views
 ```
 
 ## Instalación y ejecución
@@ -165,17 +172,28 @@ vivo) · `FINISHED` (finalizado) · `CANCELED` (cancelado)
   - `EventService.getAllEvents()` hace `GET events` + `GET cities` **en paralelo**, construye el map
     de ciudades y deriva `cityName`.
   - `BookingService` traduce los errores de negocio a mensajes amigables (`400`/`404`/`422`/`5xx`).
+  - `EventService.createEvent()` / `updateEvent()` envían `POST /api/v1/events` y
+    `PUT /api/v1/events/{id}` con cabecera `Authorization: Basic` (panel admin).
+  - `AdminAuthService` gestiona la sesión de administrador (login/logout y persistencia) y
+    `buildBasicAuthHeader()` genera el header Basic a partir de las credenciales.
 - **`views/`** — `EventBoardView` orquesta los estados (loading, render, vacío, error), crea/sincroniza
-  la barra de filtros y resuelve los clics por `data-id` (`String(event.id)`).
+  la barra de filtros y resuelve los clics por `data-id` (`String(event.id)`). `AdminBoardView` renderiza
+  la grilla admin (`EventCard` con `adminMode`) y abre el editor con el evento seleccionado.
 - **`components/`** — piezas de UI generadas como templates dinámicos: `EventCard`, `FeaturedBanner`,
   `BookingForm`, `EventToolbar`, `Footer`, `LoadingSkeleton` y `StateViews`. `EventToolbar` guarda el
   filtro actual (WeakMap) para combinar controles sin recrear el DOM y sin perder el foco del buscador.
+- **`AdminPanel`** (`src/components/AdminPanel/`) — formulario de crear/editar eventos: valida en el
+  cliente, construye el payload y muestra errores de negocio; también gestiona botones de sesión,
+  estados del formulario y el reintento tras un `401`.
 - **`utils/`** — fechas, moneda, iconos, validaciones (email, rango), filtros/orden de eventos
   (funciones puras) y serialización de filtros en la URL.
 - **`styles/`** — tema escenario (violeta/fucsia, Space Grotesk) y animación `fade-up`
   (respeta `prefers-reduced-motion`).
 - **`main.ts`** — bootstrap: lee los filtros desde la URL, re-renderiza la cartelera al cambiar un
   filtro y actualiza la URL con `history.replaceState`.
+- **`main-admin.ts`** — bootstrap de `/admin`: si no hay sesión (`AdminAuthService.isLoggedIn()`),
+  pide credenciales con `promptAdminLogin()`; luego `AdminBoardView` renderiza la grilla de eventos
+  en modo administración (`EventCard` con `adminMode`) y abre el `AdminPanel` al pulsar "Editar".
 
 ## Flujo de datos
 
@@ -189,6 +207,20 @@ vivo) · `FINISHED` (finalizado) · `CANCELED` (cancelado)
    (`eventId` numérico + `quantity`).
 6. Éxito → pantalla de confirmación con código y total. Error (422 sin stock / 400 / 404 / 500 /
    502 backend caído / red) → mensaje amigable en pantalla.
+
+## Ruta de administración (`/admin`)
+
+- La app es una **MPA con dos entradas**: `index.html` (cartelera pública) y `admin.html` (panel de
+  administración), declaradas en `vite.config.ts`. El bundle público **no incluye** el código admin.
+- **Autenticación:** el backend protege los endpoints de escritura con **HTTP Basic**. El frontend
+  pide usuario y contraseña con un modal (`promptAdminLogin`); con las credenciales `admin`/`admin`
+  `AdminAuthService` construye el header `Authorization: Basic` para `POST/PUT` de eventos.
+- **Seguridad:** la sesión solo oculta la UI de administración; la seguridad real reside en el Basic
+  Auth del backend. La sesión se persiste en `sessionStorage`.
+- **Flujo:** si el usuario no está logueado, `main-admin.ts` muestra el modal de login. `AdminBoardView`
+  renderiza la grilla con `EventCard` en `adminMode` (botón "Editar") y delega en `AdminPanel` el
+  formulario de crear/editar (estado, ciudad, destacado, stock) con validación y manejo de errores de
+  negocio (400/401/404/409/422).
 
 ## Estrategia de resiliencia
 
@@ -213,21 +245,24 @@ vivo) · `FINISHED` (finalizado) · `CANCELED` (cancelado)
 
 ## Tests
 
-Suite actual: **18 archivos / 150 tests** en verde.
+Suite actual: **21 archivos / 225 tests** en verde.
 
 - `tests/utils/` — fechas (ISO), moneda, validaciones, iconos, HTTP, filtros/orden de eventos y URL
   de filtros
 - `tests/config/` — configuración de la app
-- `tests/services/` — `EventService` (doble fetch, parseo, map de ciudades, fallos) y `BookingService`
-  (confirmación, 400/404/409/422/502/5xx, mensajes de servidor, respaldo local)
-- `tests/components/` — `BookingForm`, `EventCard`, `FeaturedBanner`, `EventToolbar`, `Footer`,
-  `StateViews`, `LoadingSkeleton`
-- `tests/views/` — `EventBoardView` (loading, filtros, render, vacío, error, clics y guards nulos)
+- `tests/services/` — `EventService` (doble fetch, parseo, map de ciudades, fallos, `createEvent`/
+  `updateEvent`), `BookingService` (confirmación, 400/404/409/422/502/5xx, mensajes de servidor,
+  respaldo local) y `AdminAuthService` (header Basic, login/logout)
+- `tests/components/` — `BookingForm`, `EventCard` (incl. `adminMode`), `FeaturedBanner`, `EventToolbar`,
+  `Footer`, `StateViews`, `LoadingSkeleton` y `AdminPanel` (crear/editar, validación, cierre de sesión,
+  reintento 401)
+- `tests/views/` — `EventBoardView` (loading, filtros, render, vacío, error, clics y guards nulos) y
+  `AdminBoardView` (grid admin, clics, `renderAdminPanel`, editor)
 
 > **Cobertura 100 %:** la suite alcanza 100 % en líneas, funciones, ramas y sentencias
-> (`pnpm run coverage`). El `exclude` ignora `src/main.ts`, los barrels `**/index.ts` y archivos de
-> config/build. Unas pocas guardias de nulidad son inalcanzables por diseño y están documentadas con
-> `/* c8 ignore */` en el código.
+> (`pnpm run coverage`). El `exclude` ignora los bootstraps `src/main.ts` y `src/main-admin.ts`, los
+> barrels `**/index.ts` y archivos de config/build. Unas pocas guardias de nulidad son inalcanzables
+> por diseño y están documentadas con `/* c8 ignore */` en el código.
 
 ## Personalización de datos
 
