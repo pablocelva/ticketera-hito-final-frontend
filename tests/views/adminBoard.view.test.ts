@@ -257,7 +257,12 @@ describe('AdminBoardView', () => {
     const onSaved = vi.fn();
     view.renderAdminPanel(cities, onSaved);
 
-    expect(panelMock).toHaveBeenCalledWith({ cities, onSaved });
+    expect(panelMock).toHaveBeenCalledWith({
+      cities,
+      onEventSaved: onSaved,
+      onCitySaved: expect.any(Function),
+      onCityDeleted: expect.any(Function),
+    });
     expect(getEl('contenedor-admin').children.length).toBe(1);
   });
 

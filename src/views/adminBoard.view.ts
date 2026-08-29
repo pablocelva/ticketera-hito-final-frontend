@@ -1,4 +1,5 @@
 import type { Event } from '../models';
+import type { City } from '../models';
 import { createEventCardElement } from '../components/EventCard';
 import { createAdminPanelElement } from '../components/AdminPanel';
 import type { CityOption } from '../services/event.service';
@@ -72,12 +73,22 @@ export class AdminBoardView {
     }
   }
 
-  renderAdminPanel(cities: CityOption[], onSaved: (event: Event) => void): void {
+  renderAdminPanel(
+    cities: CityOption[],
+    onSaved: (event: Event) => void,
+    onCitySaved?: (city: City) => void,
+    onCityDeleted?: (cityId: number) => void,
+  ): void {
     if (this.adminContainer === null) {
       return;
     }
     try {
-      const panel = createAdminPanelElement({ cities, onSaved });
+      const panel = createAdminPanelElement({
+        cities,
+        onEventSaved: onSaved,
+        onCitySaved: onCitySaved ?? (() => {}),
+        onCityDeleted: onCityDeleted ?? (() => {}),
+      });
       this.adminContainer.replaceChildren(panel);
       this.adminPanel = panel;
     } catch (adminError) {

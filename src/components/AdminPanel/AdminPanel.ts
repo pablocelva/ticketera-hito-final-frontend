@@ -1,4 +1,5 @@
 import { type Event, EventStatus } from '../../models';
+import { type City, type CreateCityPayload, type UpdateCityPayload } from '../../models';
 import {
   AdminRequestError,
   EventService,
@@ -10,7 +11,7 @@ import { AdminAuthService, promptAdminLogin } from '../../services/auth.service'
 import { renderIcon } from '../../utils/icon.utils';
 import { isPositiveInteger } from '../../utils/validation.utils';
 import { EVENT_STATUS_LABELS } from '../../utils/event.filter.utils';
-import { Shield, Plus, LogOut, Save, X } from 'lucide';
+import { Shield, Plus, LogOut, Save, X, MapPin, Trash2, Edit } from 'lucide';
 
 export const ADMIN_EDITABLE_STATUSES: EventStatus[] = [
   EventStatus.SCHEDULED,
@@ -18,11 +19,6 @@ export const ADMIN_EDITABLE_STATUSES: EventStatus[] = [
   EventStatus.SOLD_OUT,
   EventStatus.CANCELED,
 ];
-
-export interface AdminPanelOptions {
-  cities: CityOption[];
-  onSaved: (event: Event) => void;
-}
 
 export interface AdminFormValues {
   name: string;
@@ -96,6 +92,45 @@ export function toEventPayload(
   return { ...base, cityId: values.cityId };
 }
 
+export interface CityFormValues {
+  code: string;
+  name: string;
+}
+
+export function validateCityForm(values: CityFormValues): string | null {
+  if (values.code.trim() === '') {
+    return 'El código de la ciudad es obligatorio.';
+  }
+  if (!/^[A-Z]{2,5}$/.test(values.code.trim())) {
+    return 'El código debe ser de 2 a 5 letras mayúsculas.';
+  }
+  if (values.name.trim() === '') {
+    return 'El nombre de la ciudad es obligatorio.';
+  }
+  return null;
+}
+
+export function toCityPayload(
+  values: CityFormValues,
+  editing: City | null,
+): CreateCityPayload | UpdateCityPayload {
+  const base = {
+    code: values.code.trim().toUpperCase(),
+    name: values.name.trim(),
+  };
+  if (editing !== null) {
+    return base as UpdateCityPayload;
+  }
+  return base as CreateCityPayload;
+}
+
+export interface AdminPanelOptions {
+  cities: CityOption[];
+  onEventSaved: (event: Event) => void;
+  onCitySaved: (city: City) => void;
+  onCityDeleted: (cityId: number) => void;
+}
+
 function buildAdminPanelHtml(): string {
   return `
     <section
@@ -108,7 +143,7 @@ function buildAdminPanelHtml(): string {
           <h2 id="titulo-panel-admin" class="text-base md:text-lg font-black uppercase tracking-tight text-white">Panel de administración</h2>
           <span id="admin-estado" class="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-zinc-900 text-zinc-300 border border-zinc-700">Sin sesión</span>
         </div>
-        <div class="flex gap-2">
+        <div class="flex gap-2 flex-wrap">
           <button
             type="button"
             id="btn-nuevo-evento"
@@ -116,6 +151,14 @@ function buildAdminPanelHtml(): string {
           >
             ${renderIcon(Plus, 'w-4 h-4')}
             <span>Nuevo evento</span>
+          </button>
+          <button
+            type="button"
+            id="btn-nueva-ciudad"
+            class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider border border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.3)] transition-all duration-150 cursor-pointer"
+          >
+            ${renderIcon(MapPin, 'w-4 h-4')}
+            <span>Nueva ciudad</span>
           </button>
           <button
             type="button"
@@ -128,6 +171,8 @@ function buildAdminPanelHtml(): string {
           </button>
         </div>
       </header>
+
+      <div id="contenedor-ciudades" class="p-4 md:p-5 border-b border-zinc-800"></div>
 
       <div id="contenedor-form-admin" class="p-4 md:p-5 hidden"></div>
     </section>
@@ -228,28 +273,151 @@ function buildAdminFormHtml(cities: CityOption[], editing: Event | null): string
   `;
 }
 
+function buildCityListHtml(cities: City[]): string {
+  if (cities.length === 0) {
+    return `
+      <div class="space-y-4">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          ${renderIcon(MapPin, 'w-4 h-4 text-emerald-500')}
+          Ciudades
+        </h3>
+        <p class="text-sm text-zinc-400">No hay ciudades registradas. Crea la primera para empezar.</p>
+      </div>
+    `;
+  }
+  const cityRows = cities
+    .map(
+      (city) => `
+        <tr class="border-b border-zinc-800 hover:bg-zinc-900/50 transition-colors">
+          <td class="px-3 py-2.5 text-sm font-mono text-white">${city.code}</td>
+          <td class="px-3 py-2.5 text-sm text-white">${city.name}</td>
+          <td class="px-3 py-2.5 text-right">
+            <div class="flex items-center justify-end gap-1.5">
+              <button
+                type="button"
+                class="btn-editar-ciudad inline-flex items-center justify-center p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition-colors cursor-pointer"
+                data-city-id="${city.id}"
+                data-city-code="${city.code}"
+                data-city-name="${city.name}"
+                aria-label="Editar ciudad ${city.name}"
+              >
+                ${renderIcon(Edit, 'w-4 h-4')}
+              </button>
+              <button
+                type="button"
+                class="btn-eliminar-ciudad inline-flex items-center justify-center p-1.5 rounded-lg bg-zinc-800 hover:bg-red-900/50 text-zinc-300 hover:text-red-400 transition-colors cursor-pointer"
+                data-city-id="${city.id}"
+                data-city-name="${city.name}"
+                aria-label="Eliminar ciudad ${city.name}"
+              >
+                ${renderIcon(Trash2, 'w-4 h-4')}
+              </button>
+            </div>
+          </td>
+        </tr>
+      `,
+    )
+    .join('');
+
+  return `
+    <div class="space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          ${renderIcon(MapPin, 'w-4 h-4 text-emerald-500')}
+          Ciudades (${cities.length})
+        </h3>
+      </div>
+      <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950">
+        <table class="w-full text-left">
+          <thead>
+            <tr class="border-b border-zinc-800 bg-zinc-900/50">
+              <th class="px-3 py-2 text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">Código</th>
+              <th class="px-3 py-2 text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">Nombre</th>
+              <th class="px-3 py-2 text-[11px] font-extrabold uppercase tracking-wider text-zinc-400 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${cityRows}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function buildCityFormHtml(editing: City | null): string {
+  const title = editing === null ? 'Crear nueva ciudad' : `Editar: ${editing.name}`;
+  return `
+    <form id="form-admin-ciudad" class="space-y-4" novalidate>
+      <p class="text-sm font-bold text-white">${title}</p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="space-y-1.5">
+          <label for="admin-city-code" class="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-300">Código (2-5 letras mayúsculas)</label>
+          <input type="text" id="admin-city-code" value="${editing?.code ?? ''}" maxlength="5" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all duration-150" placeholder="LIM" required />
+        </div>
+        <div class="space-y-1.5">
+          <label for="admin-city-name" class="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-300">Nombre</label>
+          <input type="text" id="admin-city-name" value="${editing?.name ?? ''}" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all duration-150" placeholder="Lima" required />
+        </div>
+      </div>
+
+      <div id="bloque-admin-ciudad-error" class="hidden text-xs font-bold text-red-400 bg-red-950/70 border border-red-800/80 rounded-lg p-3"></div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+        <button
+          type="submit"
+          id="btn-guardar-ciudad"
+          class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider border border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.3)] transition-all duration-150 cursor-pointer"
+        >
+          ${renderIcon(Save, 'w-4 h-4')}
+          <span id="btn-guardar-ciudad-label">${editing === null ? 'Crear ciudad' : 'Guardar cambios'}</span>
+        </button>
+        <button
+          type="button"
+          id="btn-cancelar-form-ciudad"
+          class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 font-bold text-xs uppercase tracking-wider border border-zinc-800 transition-colors cursor-pointer"
+        >
+          ${renderIcon(X, 'w-4 h-4')}
+          <span>Cancelar</span>
+        </button>
+      </div>
+    </form>
+  `;
+}
+
 export function createAdminPanelElement(options: AdminPanelOptions): HTMLElement {
   const container = document.createElement('div');
   container.innerHTML = buildAdminPanelHtml().trim();
   const section = container.firstElementChild as HTMLElement | null;
-  // c8 ignore next 2 -- buildAdminPanelHtml siempre genera el <section>
   if (!section) {
     throw new Error('No se pudo crear el panel de administración.');
   }
 
   const formContainer = section.querySelector('#contenedor-form-admin') as HTMLElement | null;
+  const cityListContainer = section.querySelector('#contenedor-ciudades') as HTMLElement | null;
   const tituloPanel = section.querySelector('#titulo-panel-admin') as HTMLElement | null;
   const estadoBadge = section.querySelector('#admin-estado') as HTMLElement | null;
-  const btnNuevo = section.querySelector('#btn-nuevo-evento') as HTMLButtonElement | null;
+  const btnNuevoEvento = section.querySelector('#btn-nuevo-evento') as HTMLButtonElement | null;
+  const btnNuevaCiudad = section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement | null;
   const btnSalir = section.querySelector('#btn-salir-admin') as HTMLButtonElement | null;
 
-  let editing: Event | null = null;
+  let editingEvent: Event | null = null;
+  let editingCity: City | null = null;
+  let currentCities: City[] = [];
 
   const showError = (message: string): void => {
-    // c8 ignore next -- el panel siempre incluye contenedor y bloque de error
     if (formContainer !== null) {
       const errorBlock = formContainer.querySelector('#bloque-admin-error') as HTMLElement | null;
-      // c8 ignore next -- el bloque de error siempre existe en el template
+      if (errorBlock !== null) {
+        errorBlock.textContent = message;
+        errorBlock.classList.remove('hidden');
+      }
+    }
+  };
+
+  const showCityError = (message: string): void => {
+    if (formContainer !== null) {
+      const errorBlock = formContainer.querySelector('#bloque-admin-ciudad-error') as HTMLElement | null;
       if (errorBlock !== null) {
         errorBlock.textContent = message;
         errorBlock.classList.remove('hidden');
@@ -258,10 +426,17 @@ export function createAdminPanelElement(options: AdminPanelOptions): HTMLElement
   };
 
   const hideError = (): void => {
-    // c8 ignore next -- el panel siempre incluye contenedor y bloque de error
     if (formContainer !== null) {
       const errorBlock = formContainer.querySelector('#bloque-admin-error') as HTMLElement | null;
-      // c8 ignore next -- el bloque de error siempre existe en el template
+      if (errorBlock !== null) {
+        errorBlock.classList.add('hidden');
+      }
+    }
+  };
+
+  const hideCityError = (): void => {
+    if (formContainer !== null) {
+      const errorBlock = formContainer.querySelector('#bloque-admin-ciudad-error') as HTMLElement | null;
       if (errorBlock !== null) {
         errorBlock.classList.add('hidden');
       }
@@ -269,13 +444,12 @@ export function createAdminPanelElement(options: AdminPanelOptions): HTMLElement
   };
 
   const closeForm = (): void => {
-    editing = null;
-    // c8 ignore next -- el panel siempre incluye el contenedor del formulario
+    editingEvent = null;
+    editingCity = null;
     if (formContainer !== null) {
       formContainer.classList.add('hidden');
       formContainer.replaceChildren();
     }
-    // c8 ignore next -- el panel siempre incluye el título
     if (tituloPanel !== null) {
       tituloPanel.textContent = 'Panel de administración';
     }
@@ -283,17 +457,15 @@ export function createAdminPanelElement(options: AdminPanelOptions): HTMLElement
 
   const refreshSessionUi = (): void => {
     const logged = AdminAuthService.isLoggedIn();
-    // c8 ignore next -- el panel siempre incluye el botón Salir
     if (btnSalir !== null) {
       btnSalir.hidden = !logged;
     }
-    // c8 ignore next -- el panel siempre incluye el estado de sesión
     if (estadoBadge !== null) {
       estadoBadge.textContent = logged ? 'Sesión activa' : 'Sin sesión';
     }
   };
 
-  const performSave = (
+  const performEventSave = (
     current: Event | null,
     payload: CreateEventPayload | UpdateEventPayload,
   ): Promise<Event> => {
@@ -302,11 +474,162 @@ export function createAdminPanelElement(options: AdminPanelOptions): HTMLElement
       : EventService.updateEvent(current.id, payload as UpdateEventPayload);
   };
 
+  const performCitySave = async (
+    current: City | null,
+    payload: CreateCityPayload | UpdateCityPayload,
+  ): Promise<City> => {
+    return current === null
+      ? EventService.createCity(payload as CreateCityPayload)
+      : EventService.updateCity(current.id, payload as UpdateCityPayload);
+  };
+
   const ensureAdmin = async (): Promise<boolean> => {
     if (AdminAuthService.isLoggedIn()) {
       return true;
     }
     return promptAdminLogin();
+  };
+
+  const renderCityList = (): void => {
+    if (cityListContainer !== null) {
+      cityListContainer.innerHTML = buildCityListHtml(currentCities);
+      cityListContainer.querySelectorAll('.btn-editar-ciudad').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cityId = Number(btn.getAttribute('data-city-id'));
+          const city = currentCities.find((c) => c.id === cityId);
+          if (city) {
+            void openCityForm(city);
+          }
+        });
+      });
+      cityListContainer.querySelectorAll('.btn-eliminar-ciudad').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const cityId = Number(btn.getAttribute('data-city-id'));
+          const cityName = btn.getAttribute('data-city-name') ?? '';
+          if (!confirm(`¿Eliminar la ciudad "${cityName}"? Esta acción no se puede deshacer.`)) {
+            return;
+          }
+          try {
+            await EventService.deleteCity(cityId);
+            currentCities = currentCities.filter((c) => c.id !== cityId);
+            renderCityList();
+            options.onCityDeleted(cityId);
+          } catch (error) {
+            if (error instanceof AdminRequestError && error.status === 401) {
+              AdminAuthService.logout();
+              const relogged = await promptAdminLogin();
+              if (relogged) {
+                try {
+                  await EventService.deleteCity(cityId);
+                  currentCities = currentCities.filter((c) => c.id !== cityId);
+                  renderCityList();
+                  options.onCityDeleted(cityId);
+                } catch (retryError) {
+                  alert(
+                    retryError instanceof Error
+                      ? retryError.message
+                      : 'No fue posible eliminar la ciudad.',
+                  );
+                }
+              }
+            } else {
+              alert(
+                error instanceof Error
+                  ? error.message
+                  : 'No fue posible eliminar la ciudad.',
+              );
+            }
+          }
+        });
+      });
+    }
+  };
+
+  const wireCityForm = (host: HTMLElement, current: City | null): void => {
+    const form = host.querySelector('#form-admin-ciudad') as HTMLFormElement | null;
+    const codeInput = host.querySelector('#admin-city-code') as HTMLInputElement | null;
+    const nameInput = host.querySelector('#admin-city-name') as HTMLInputElement | null;
+    const cancelButton = host.querySelector('#btn-cancelar-form-ciudad') as HTMLButtonElement | null;
+    const submitButton = host.querySelector('#btn-guardar-ciudad') as HTMLButtonElement | null;
+    const submitLabel = host.querySelector('#btn-guardar-ciudad-label') as HTMLElement | null;
+
+    if (
+      form !== null && codeInput !== null && nameInput !== null &&
+      cancelButton !== null && submitButton !== null
+    ) {
+      form.addEventListener('submit', async (submitEvent) => {
+        submitEvent.preventDefault();
+        hideCityError();
+
+        const values: CityFormValues = {
+          code: codeInput.value,
+          name: nameInput.value,
+        };
+
+        const invalidMessage = validateCityForm(values);
+        if (invalidMessage !== null) {
+          showCityError(invalidMessage);
+          return;
+        }
+
+        const payload = toCityPayload(values, current);
+        if (submitButton !== null) {
+          submitButton.disabled = true;
+        }
+        if (submitLabel !== null) {
+          submitLabel.textContent = 'Guardando...';
+        }
+
+        try {
+          const saved = await performCitySave(current, payload);
+          currentCities = currentCities.filter((c) => c.id !== saved.id);
+          currentCities.push(saved);
+          currentCities.sort((a, b) => a.name.localeCompare(b.name));
+          options.onCitySaved(saved);
+          renderCityList();
+          closeForm();
+        } catch (error) {
+          if (error instanceof AdminRequestError && error.status === 401) {
+            AdminAuthService.logout();
+            const relogged = await promptAdminLogin();
+            if (relogged) {
+              try {
+                const retried = await performCitySave(current, payload);
+                currentCities = currentCities.filter((c) => c.id !== retried.id);
+                currentCities.push(retried);
+                currentCities.sort((a, b) => a.name.localeCompare(b.name));
+                options.onCitySaved(retried);
+                renderCityList();
+                closeForm();
+              } catch (retryError) {
+                showCityError(
+                  retryError instanceof Error
+                    ? retryError.message
+                    : 'No fue posible guardar la ciudad.',
+                );
+              }
+            } else {
+              showCityError('Acceso cancelado. No se guardaron cambios.');
+            }
+          } else {
+            showCityError(
+              error instanceof Error
+                ? error.message
+                : 'No fue posible guardar la ciudad.',
+            );
+          }
+        } finally {
+          if (submitButton !== null) {
+            submitButton.disabled = false;
+          }
+          if (submitLabel !== null) {
+            submitLabel.textContent = current === null ? 'Crear ciudad' : 'Guardar cambios';
+          }
+        }
+      });
+
+      cancelButton.addEventListener('click', closeForm);
+    }
   };
 
   const wireForm = (host: HTMLElement, current: Event | null): void => {
@@ -326,7 +649,6 @@ export function createAdminPanelElement(options: AdminPanelOptions): HTMLElement
     const submitButton = host.querySelector('#btn-guardar-evento') as HTMLButtonElement | null;
     const submitLabel = host.querySelector('#btn-guardar-label') as HTMLElement | null;
 
-    // c8 ignore next -- el template siempre emite todos los controles
     if (
       form !== null && nameInput !== null && artistInput !== null &&
       venueInput !== null && citySelect !== null && capacityInput !== null &&
@@ -359,30 +681,26 @@ export function createAdminPanelElement(options: AdminPanelOptions): HTMLElement
         }
 
         const payload = toEventPayload(values, current);
-        // c8 ignore next -- el evento siempre viene del template
         if (submitButton !== null) {
           submitButton.disabled = true;
         }
-        // c8 ignore next -- el evento siempre viene del template
         if (submitLabel !== null) {
           submitLabel.textContent = 'Guardando...';
         }
 
         try {
-          const saved = await performSave(current, payload);
-          options.onSaved(saved);
+          const saved = await performEventSave(current, payload);
+          options.onEventSaved(saved);
           closeForm();
-          return;
         } catch (error) {
           if (error instanceof AdminRequestError && error.status === 401) {
             AdminAuthService.logout();
             const relogged = await promptAdminLogin();
             if (relogged) {
               try {
-                const retried = await performSave(current, payload);
-                options.onSaved(retried);
+                const retried = await performEventSave(current, payload);
+                options.onEventSaved(retried);
                 closeForm();
-                return;
               } catch (retryError) {
                 showError(
                   retryError instanceof Error
@@ -401,11 +719,9 @@ export function createAdminPanelElement(options: AdminPanelOptions): HTMLElement
             );
           }
         } finally {
-          // c8 ignore next -- el evento siempre viene del template
           if (submitButton !== null) {
             submitButton.disabled = false;
           }
-          // c8 ignore next -- el evento siempre viene del template
           if (submitLabel !== null) {
             submitLabel.textContent = current === null ? 'Crear evento' : 'Guardar cambios';
           }
@@ -416,22 +732,22 @@ export function createAdminPanelElement(options: AdminPanelOptions): HTMLElement
     }
   };
 
-  const openForm = async (target: Event | null): Promise<void> => {
+  const openEventForm = async (target: Event | null): Promise<void> => {
     const ok = await ensureAdmin();
     if (!ok) {
       return;
     }
     refreshSessionUi();
-    editing = target;
-    // c8 ignore next -- el panel siempre incluye el contenedor del formulario
+    editingEvent = target;
+    editingCity = null;
+    const citiesForForm = currentCities.length > 0 ? currentCities : options.cities;
     if (formContainer !== null) {
       formContainer.replaceChildren();
-      formContainer.innerHTML = buildAdminFormHtml(options.cities, editing);
+      formContainer.innerHTML = buildAdminFormHtml(citiesForForm, editingEvent);
       formContainer.classList.remove('hidden');
-      wireForm(formContainer, editing);
+      wireForm(formContainer, editingEvent);
       formContainer.scrollIntoView({ behavior: 'smooth' });
     }
-    // c8 ignore next -- el panel siempre incluye el título
     if (tituloPanel !== null) {
       tituloPanel.textContent =
         target === null
@@ -440,9 +756,45 @@ export function createAdminPanelElement(options: AdminPanelOptions): HTMLElement
     }
   };
 
+  const openCityForm = async (target: City | null): Promise<void> => {
+    const ok = await ensureAdmin();
+    if (!ok) {
+      return;
+    }
+    refreshSessionUi();
+    editingCity = target;
+    editingEvent = null;
+    if (formContainer !== null) {
+      formContainer.replaceChildren();
+      formContainer.innerHTML = buildCityFormHtml(editingCity);
+      formContainer.classList.remove('hidden');
+      wireCityForm(formContainer, editingCity);
+      formContainer.scrollIntoView({ behavior: 'smooth' });
+    }
+    if (tituloPanel !== null) {
+      tituloPanel.textContent =
+        target === null
+          ? 'Panel de administración · Nueva ciudad'
+          : `Panel de administración · Editar ciudad: ${target.name}`;
+    }
+  };
+
+  // Cargar ciudades iniciales
+  EventService.getAllCities()
+    .then((cities) => {
+      currentCities = cities;
+      currentCities.sort((a, b) => a.name.localeCompare(b.name));
+      renderCityList();
+    })
+    .catch(() => {
+      currentCities = [];
+      renderCityList();
+    });
+
   // c8 ignore next -- el template siempre emite botones del header
-  if (btnNuevo !== null && btnSalir !== null) {
-    btnNuevo.addEventListener('click', () => void openForm(null));
+  if (btnNuevoEvento !== null && btnNuevaCiudad !== null && btnSalir !== null) {
+    btnNuevoEvento.addEventListener('click', () => void openEventForm(null));
+    btnNuevaCiudad.addEventListener('click', () => void openCityForm(null));
     btnSalir.addEventListener('click', () => {
       AdminAuthService.logout();
       refreshSessionUi();
@@ -451,7 +803,7 @@ export function createAdminPanelElement(options: AdminPanelOptions): HTMLElement
   }
 
   section.addEventListener('admin:edit', (evt: unknown) => {
-    void openForm((evt as CustomEvent<Event | null>).detail);
+    void openEventForm((evt as CustomEvent<Event | null>).detail);
   });
 
   refreshSessionUi();

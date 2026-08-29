@@ -1,4 +1,5 @@
 import { type Event, EventStatus } from '../models';
+import { type City, type CreateCityPayload, type UpdateCityPayload } from '../models';
 import { APP_CONFIG } from '../config/app.config';
 import { parseJsonResponse } from '../utils/http.utils';
 import { AdminAuthService } from './auth.service';
@@ -35,6 +36,18 @@ function asCityName(
     return 'Ciudad por confirmar';
   }
   return cityNames.get(cityId) ?? String(cityId);
+}
+
+export function parseCity(item: unknown): City {
+  if (typeof item !== 'object' || item === null) {
+    throw new Error('Entrada de ciudad inválida: se esperaba un objeto.');
+  }
+  const record = item as Record<string, unknown>;
+  return {
+    id: typeof record.id === 'number' ? record.id : Number(record.id ?? 0),
+    code: typeof record.code === 'string' ? record.code : '',
+    name: typeof record.name === 'string' ? record.name : '',
+  };
 }
 
 export function parseEvent(
@@ -175,6 +188,58 @@ export class EventService {
     );
     return parseEvent(rawData);
   }
+
+  static async getAllCities(): Promise<City[]> {
+    const response = await fetch(APP_CONFIG.CITIES_ENDPOINT);
+    if (!response.ok) {
+      throw new Error(
+        `Error HTTP al obtener las ciudades: status ${response.status} (${response.statusText})`,
+      );
+    }
+    const rawData: unknown = await parseJsonResponse(
+      response,
+      'El servidor no respondió con un formato válido.',
+    );
+    if (!Array.isArray(rawData)) {
+      throw new Error('La respuesta de ciudades no tiene un formato válido (se esperaba un array).');
+    }
+    return rawData.map((item: unknown) => parseCity(item));
+  }
+
+  static async createCity(payload: CreateCityPayload): Promise<City> {
+    const response = await sendAdminRequest(APP_CONFIG.CITIES_ENDPOINT, 'POST', payload);
+    const rawData: unknown = await parseJsonResponse(
+      response,
+      'El servidor no respondió con un formato válido.',
+    );
+    return parseCity(rawData);
+  }
+
+  static async updateCity(id: number, payload: UpdateCityPayload): Promise<City> {
+    const response = await sendAdminRequest(`${APP_CONFIG.CITIES_ENDPOINT}/${id}`, 'PUT', payload);
+    const rawData: unknown = await parseJsonResponse(
+      response,
+      'El servidor no respondió con un formato válido.',
+    );
+    return parseCity(rawData);
+  }
+
+  static async deleteCity(id: number): Promise<void> {
+    const response = await sendAdminRequest(`${APP_CONFIG.CITIES_ENDPOINT}/${id}`, 'DELETE');
+    if (!response.ok) {
+      const { isJsonApi, serverMessage } = await readAdminFailure(response);
+      if (!isJsonApi) {
+        throw new AdminRequestError(
+          response.status,
+          'El servidor no respondió con un formato válido.',
+        );
+      }
+      throw new AdminRequestError(
+        response.status,
+        buildAdminErrorMessage(response.status, serverMessage),
+      );
+    }
+  }
 }
 
 export interface CityOption {
@@ -261,7 +326,7 @@ function buildAdminErrorMessage(
 
 async function sendAdminRequest(
   url: string,
-  method: 'POST' | 'PUT',
+  method: 'POST' | 'PUT' | 'DELETE',
   payload?: unknown,
 ): Promise<Response> {
   const response = await fetch(url, {

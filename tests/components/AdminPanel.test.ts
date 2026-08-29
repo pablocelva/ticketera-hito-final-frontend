@@ -65,11 +65,11 @@ const validValues = (overrides: Partial<AdminFormValues> = {}): AdminFormValues 
 });
 
 function openPanel(
-  options: { cities?: CityOption[]; onSaved?: (event: Event) => void } = {},
+  options: { cities?: CityOption[]; onEventSaved?: (event: Event) => void } = {},
 ): { section: HTMLElement } {
   const section = createAdminPanelElement({
     cities: options.cities ?? cities,
-    onSaved: options.onSaved ?? (() => undefined),
+    onEventSaved: options.onEventSaved ?? (() => undefined),
   });
   return { section };
 }
@@ -225,8 +225,8 @@ describe('AdminPanel', () => {
     AdminAuthService.login('admin', 'admin');
     const saved = buildEvent({ id: 9, featured: true });
     const createSpy = vi.spyOn(EventService, 'createEvent').mockResolvedValue(saved);
-    const onSaved = vi.fn();
-    const { section } = openPanel({ onSaved });
+    const onEventSaved = vi.fn();
+    const { section } = openPanel({ onEventSaved });
 
     (section.querySelector('#btn-nuevo-evento') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(formVisible(section)).toBe(true));
@@ -245,7 +245,7 @@ describe('AdminPanel', () => {
 
     formOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
-    await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+    await vi.waitFor(() => expect(onEventSaved).toHaveBeenCalledWith(saved));
     expect(createSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'Noche Electrónica',
@@ -294,8 +294,8 @@ describe('AdminPanel', () => {
     AdminAuthService.login('admin', 'admin');
     const saved = buildEvent({ name: 'Jazz Fusión Edit' });
     const updateSpy = vi.spyOn(EventService, 'updateEvent').mockResolvedValue(saved);
-    const onSaved = vi.fn();
-    const { section } = openPanel({ onSaved });
+    const onEventSaved = vi.fn();
+    const { section } = openPanel({ onEventSaved });
 
     section.dispatchEvent(new CustomEvent('admin:edit', { detail: buildEvent() }));
     await vi.waitFor(() => expect(formVisible(section)).toBe(true));
@@ -313,7 +313,7 @@ describe('AdminPanel', () => {
     setField(section, 'admin-name', 'Jazz Fusión Edit');
     formOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
-    await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+    await vi.waitFor(() => expect(onEventSaved).toHaveBeenCalledWith(saved));
     expect(updateSpy).toHaveBeenCalledWith(
       7,
       expect.objectContaining({ name: 'Jazz Fusión Edit' }),
@@ -434,8 +434,8 @@ describe('AdminPanel', () => {
       AdminAuthService.login('admin', 'admin');
       return Promise.resolve(true);
     });
-    const onSaved = vi.fn();
-    const { section } = openPanel({ onSaved });
+    const onEventSaved = vi.fn();
+    const { section } = openPanel({ onEventSaved });
 
     (section.querySelector('#btn-nuevo-evento') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(formVisible(section)).toBe(true));
@@ -443,7 +443,7 @@ describe('AdminPanel', () => {
     fillValidForm(section);
     formOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
-    await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+    await vi.waitFor(() => expect(onEventSaved).toHaveBeenCalledWith(saved));
     expect(createSpy).toHaveBeenCalledTimes(2);
     expect(AdminAuthService.isLoggedIn()).toBe(true);
     expect(formVisible(section)).toBe(false);
