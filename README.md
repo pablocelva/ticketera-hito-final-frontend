@@ -37,7 +37,7 @@ Repositorios que sirven de base a este proyecto:
 
 - Endpoints consumidos: `GET /api/v1/events`, `GET /api/v1/cities`, `POST /api/v1/orders`,
   `GET /api/v1/events/{id}/tickets` y, desde el panel admin, `POST /api/v1/events` /
-  `PUT /api/v1/events/{id}`.
+  `PUT /api/v1/events/{id}`, **`POST /api/v1/cities` / `PUT /api/v1/cities/{id}` / `DELETE /api/v1/cities/{id}`**.
 - **Catálogo y creación de reservas son rutas públicas** (`permitAll()` en `SecurityConfig`); el resto
   del API está protegido con **HTTP Basic** y las rutas de Swagger quedan restringidas en el perfil
   `prod`.
@@ -52,6 +52,9 @@ Repositorios que sirven de base a este proyecto:
 | `POST` | `/api/v1/orders` | Reserva (`201` / `400` payload inválido / `404` evento inexistente / `422` sin stock) |
 | `POST` | `/api/v1/events` | Crear evento (`201`; requiere Basic del administrador) |
 | `PUT` | `/api/v1/events/{id}` | Actualizar evento (`200`; requiere Basic del administrador) |
+| `POST` | `/api/v1/cities` | Crear ciudad (`201`; requiere Basic del administrador) |
+| `PUT` | `/api/v1/cities/{id}` | Actualizar ciudad (`200`; requiere Basic del administrador) |
+| `DELETE` | `/api/v1/cities/{id}` | Eliminar ciudad (`204`; requiere Basic del administrador) |
 
 Prueba rápida del contrato real:
 
@@ -96,7 +99,7 @@ ticketera-frontend/
 │   ├── main.ts               # bootstrap asíncrono (Top-Level Await) — página pública
 │   ├── main-admin.ts         # bootstrap del panel admin (gate de login)
 │   ├── config/app.config.ts  # endpoints, moneda, delay simulado
-│   ├── models/               # interfaces + enums (Event, Booking, ...)
+│   ├── models/               # interfaces + enums (Event, Booking, **City**, ...)
 │   ├── services/             # fetch asíncrono + parseo tipado (+ admin/auth)
 │   ├── views/
 │   │   ├── eventBoard.view.ts # cartelera pública
@@ -124,6 +127,23 @@ Si el backend no está disponible, la app muestra el **estado de error con botó
 existe fallback local con datos simulados.
 
 ## Contrato de datos
+
+### `City` (`src/models/city.ts`)
+
+Modelo de ciudad para la gestión del panel de administración:
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | `number` | Identificador de la ciudad (autogenerado por el backend) |
+| `code` | `string` | Código único (2-5 letras mayúsculas, ej. `LIM`, `BOG`) |
+| `name` | `string` | Nombre legible de la ciudad |
+
+Payloads para mutaciones (requieren Basic Auth):
+
+| Payload | Campos |
+|---|---|
+| `CreateCityPayload` | `code` (2-5 mayúsculas), `name` |
+| `UpdateCityPayload` | `name` (el `code` es inmutable) |
 
 ### `Event` (`src/models/events.ts`)
 
@@ -182,9 +202,9 @@ vivo) · `FINISHED` (finalizado) · `CANCELED` (cancelado)
 - **`components/`** — piezas de UI generadas como templates dinámicos: `EventCard`, `FeaturedBanner`,
   `BookingForm`, `EventToolbar`, `Footer`, `LoadingSkeleton` y `StateViews`. `EventToolbar` guarda el
   filtro actual (WeakMap) para combinar controles sin recrear el DOM y sin perder el foco del buscador.
-- **`AdminPanel`** (`src/components/AdminPanel/`) — formulario de crear/editar eventos: valida en el
-  cliente, construye el payload y muestra errores de negocio; también gestiona botones de sesión,
-  estados del formulario y el reintento tras un `401`.
+- **`AdminPanel`** (`src/components/AdminPanel/`) — **gestión completa de eventos y ciudades**:
+  - **Eventos:** formulario crear/editar con validación cliente (campos obligatorios, capacidad > 0, precio > 0, fecha, estado, destacado), payload con `cityId` desde selector dinámico, botones de sesión, reintento tras `401`.
+  - **Ciudades:** botón **"Nueva ciudad"** junto a "Nuevo evento"; tabla con código, nombre y acciones **editar** (lápiz) / **eliminar** (papelera); formulario crear/editar con validación (código 2-5 mayúsculas, nombre obligatorio); la lista se recarga automáticamente tras cada CRUD y el selector de ciudades en el formulario de eventos se actualiza en tiempo real.
 - **`utils/`** — fechas, moneda, iconos, validaciones (email, rango), filtros/orden de eventos
   (funciones puras) y serialización de filtros en la URL.
 - **`styles/`** — tema escenario (violeta/fucsia, Space Grotesk) y animación `fade-up`
@@ -220,7 +240,8 @@ vivo) · `FINISHED` (finalizado) · `CANCELED` (cancelado)
 - **Flujo:** si el usuario no está logueado, `main-admin.ts` muestra el modal de login. `AdminBoardView`
   renderiza la grilla con `EventCard` en `adminMode` (botón "Editar") y delega en `AdminPanel` el
   formulario de crear/editar (estado, ciudad, destacado, stock) con validación y manejo de errores de
-  negocio (400/401/404/409/422).
+  negocio (400/401/404/409/422). El selector de **ciudad en el formulario de eventos se actualiza
+  dinámicamente** cada vez que se crea, edita o elimina una ciudad desde el mismo panel.
 
 ## Estrategia de resiliencia
 
@@ -251,13 +272,15 @@ Suite actual: **21 archivos / 225 tests** en verde.
   de filtros
 - `tests/config/` — configuración de la app
 - `tests/services/` — `EventService` (doble fetch, parseo, map de ciudades, fallos, `createEvent`/
-  `updateEvent`), `BookingService` (confirmación, 400/404/409/422/502/5xx, mensajes de servidor,
-  respaldo local) y `AdminAuthService` (header Basic, login/logout)
+  `updateEvent`, **`getAllCities` / `createCity` / `updateCity` / `deleteCity`**), `BookingService` (confirmación,
+  400/404/409/422/502/5xx, mensajes de servidor, respaldo local) y `AdminAuthService`
+  (header Basic, login/logout)
 - `tests/components/` — `BookingForm`, `EventCard` (incl. `adminMode`), `FeaturedBanner`, `EventToolbar`,
-  `Footer`, `StateViews`, `LoadingSkeleton` y `AdminPanel` (crear/editar, validación, cierre de sesión,
-  reintento 401)
+  `Footer`, `StateViews`, `LoadingSkeleton` y `AdminPanel` (crear/editar eventos **y ciudades**,
+  validación, cierre de sesión, reintento 401)
 - `tests/views/` — `EventBoardView` (loading, filtros, render, vacío, error, clics y guards nulos) y
-  `AdminBoardView` (grid admin, clics, `renderAdminPanel`, editor)
+  `AdminBoardView` (grid admin, clics, `renderAdminPanel` con callbacks `onCitySaved`/`onCityDeleted`,
+  editor)
 
 > **Cobertura 100 %:** la suite alcanza 100 % en líneas, funciones, ramas y sentencias
 > (`pnpm run coverage`). El `exclude` ignora los bootstraps `src/main.ts` y `src/main-admin.ts`, los
@@ -268,6 +291,8 @@ Suite actual: **21 archivos / 225 tests** en verde.
 
 - Los eventos y ciudades viven en el **backend** (PostgreSQL). El frontend solo los consume; `cityName`
   se deriva en el cliente desde `GET /api/v1/cities`.
+- **Las ciudades también se pueden gestionar desde el panel `/admin`** (crear, editar, eliminar) y el
+  selector de ciudades en el formulario de eventos se actualiza en tiempo real.
 - Las imágenes de los artistas van en `public/images/`; si una imagen falta, la tarjeta usa
   `placeholder.svg` por medio del `onerror`.
 - La moneda, los endpoints y el delay se configuran en `src/config/app.config.ts`.
