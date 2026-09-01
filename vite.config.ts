@@ -35,6 +35,7 @@ export default defineConfig({
         'src/main-admin.ts',
         'vite.config.ts',
         '**/index.ts',
+        'src/models/city.ts',
         '**/node_modules/**',
         '**/dist/**',
       ],

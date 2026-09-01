@@ -185,7 +185,7 @@ vivo) · `FINISHED` (finalizado) · `CANCELED` (cancelado)
 ## Arquitectura del frontend
 
 - **`config/`** — valores centrales: endpoints (`/api/v1/events`, `/api/v1/cities`,
-  `/api/v1/orders`), moneda (`es-CL`, CLP) y delay de red simulado (`0`).
+  `/api/v1/orders`, `/api/v1/auth/login`), moneda (`es-CL`, CLP) y delay de red simulado (`0`).
 - **`models/`** — interfaces y enums puros, sin lógica.
 - **`services/`** — capa asíncrona: `fetch` + `response.ok` + `try/catch` + parseo con type guards
   (`unknown`, cero `any`).
@@ -193,9 +193,10 @@ vivo) · `FINISHED` (finalizado) · `CANCELED` (cancelado)
     de ciudades y deriva `cityName`.
   - `BookingService` traduce los errores de negocio a mensajes amigables (`400`/`404`/`422`/`5xx`).
   - `EventService.createEvent()` / `updateEvent()` envían `POST /api/v1/events` y
-    `PUT /api/v1/events/{id}` con cabecera `Authorization: Basic` (panel admin).
-  - `AdminAuthService` gestiona la sesión de administrador (login/logout y persistencia) y
-    `buildBasicAuthHeader()` genera el header Basic a partir de las credenciales.
+    `PUT /api/v1/events/{id}` con cabecera `Authorization: Bearer <token>` (panel admin).
+  - `AdminAuthService` gestiona la sesión de administrador: `login(email, password)` hace
+    `POST /api/v1/auth/login`, guarda el token JWT en `sessionStorage` y `getAuthHeaders()` lo envía
+    como `Bearer`.
 - **`views/`** — `EventBoardView` orquesta los estados (loading, render, vacío, error), crea/sincroniza
   la barra de filtros y resuelve los clics por `data-id` (`String(event.id)`). `AdminBoardView` renderiza
   la grilla admin (`EventCard` con `adminMode`) y abre el editor con el evento seleccionado.

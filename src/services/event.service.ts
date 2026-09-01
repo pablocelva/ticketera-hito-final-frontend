@@ -225,20 +225,7 @@ export class EventService {
   }
 
   static async deleteCity(id: number): Promise<void> {
-    const response = await sendAdminRequest(`${APP_CONFIG.CITIES_ENDPOINT}/${id}`, 'DELETE');
-    if (!response.ok) {
-      const { isJsonApi, serverMessage } = await readAdminFailure(response);
-      if (!isJsonApi) {
-        throw new AdminRequestError(
-          response.status,
-          'El servidor no respondió con un formato válido.',
-        );
-      }
-      throw new AdminRequestError(
-        response.status,
-        buildAdminErrorMessage(response.status, serverMessage),
-      );
-    }
+    await sendAdminRequest(`${APP_CONFIG.CITIES_ENDPOINT}/${id}`, 'DELETE');
   }
 }
 

@@ -2,11 +2,11 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   AdminRequestError,
   EventService,
+  parseCity,
   parseEvent,
   type CreateEventPayload,
   type UpdateEventPayload,
 } from '../../src/services/event.service';
-import { AdminAuthService } from '../../src/services/auth.service';
 import { APP_CONFIG } from '../../src/config/app.config';
 import { EventStatus, type Event } from '../../src/models';
 
@@ -75,6 +75,45 @@ describe('EventService', () => {
   it('parseEvent rechaza entradas que no sean objetos', () => {
     expect(() => parseEvent(null)).toThrow('se esperaba un objeto');
     expect(() => parseEvent([] as unknown)).toThrow('se esperaba un objeto');
+  });
+
+  describe('parseCity', () => {
+    it('rechaza entradas que no sean objetos', () => {
+      expect(() => parseCity(null)).toThrow('se esperaba un objeto');
+      expect(() => parseCity('x' as unknown)).toThrow('se esperaba un objeto');
+    });
+
+    it('mapea id numérico y campos de texto', () => {
+      expect(parseCity({ id: 1, code: 'BOG', name: 'Bogotá' })).toEqual({
+        id: 1,
+        code: 'BOG',
+        name: 'Bogotá',
+      });
+    });
+
+    it('convierte id en string y aplica fallbacks', () => {
+      expect(parseCity({ id: '3', code: '', name: 42 })).toEqual({
+        id: 3,
+        code: '',
+        name: '',
+      });
+    });
+
+    it('usa 0 como id si no se puede convertir', () => {
+      expect(parseCity({ id: undefined, code: 'X', name: 'Ciudad' })).toEqual({
+        id: 0,
+        code: 'X',
+        name: 'Ciudad',
+      });
+    });
+
+    it('aplica fallback a code cuando no es un string', () => {
+      expect(parseCity({ id: 1, code: 123, name: 'Bogotá' })).toEqual({
+        id: 1,
+        code: '',
+        name: 'Bogotá',
+      });
+    });
   });
 
   it('parseEvent resuelve cityId→cityName con el map', () => {
@@ -202,9 +241,9 @@ describe('EventService', () => {
       ]);
     });
 
-    it('createEvent hace POST con Basic Auth y el payload', async () => {
+    it('createEvent hace POST con Bearer Auth y el payload', async () => {
       sessionStorage.clear();
-      AdminAuthService.login('admin', 'admin');
+      sessionStorage.setItem('ticketera.admin.token', 'jwt-token');
       const fetchMock = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => ({
@@ -223,7 +262,7 @@ describe('EventService', () => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: 'Basic YWRtaW46YWRtaW4=',
+            Authorization: 'Bearer jwt-token',
           },
           body: JSON.stringify(createPayload()),
         },
@@ -310,6 +349,130 @@ describe('EventService', () => {
       );
       expect(error).toBeInstanceOf(AdminRequestError);
       expect((error as AdminRequestError).status).toBe(409);
+    });
+
+    it('getAllCities mapea las ciudades', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => rawCities,
+      }));
+      const cities = await EventService.getAllCities();
+      expect(cities).toEqual([
+        { id: 1, code: 'BOG', name: 'Bogotá' },
+        { id: 2, code: 'LIM', name: 'Lima' },
+      ]);
+    });
+
+    it('getAllCities lanza error si la API falla', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: false,
+        status: 500,
+        statusText: 'Server Error',
+      }));
+      await expect(EventService.getAllCities()).rejects.toThrow('Error HTTP');
+    });
+
+    it('getAllCities rechaza respuestas que no sean un array', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ no: 1 }),
+      }));
+      await expect(EventService.getAllCities()).rejects.toThrow('formato válido');
+    });
+
+    it('createCity hace POST con Bearer y mapea la ciudad', async () => {
+      sessionStorage.clear();
+      sessionStorage.setItem('ticketera.admin.token', 'jwt-token');
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ id: 4, code: 'MAD', name: 'Madrid' }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const city = await EventService.createCity({ code: 'mad', name: 'Madrid' });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        APP_CONFIG.CITIES_ENDPOINT,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer jwt-token',
+          },
+          body: JSON.stringify({ code: 'mad', name: 'Madrid' }),
+        },
+      );
+      expect(city).toEqual({ id: 4, code: 'MAD', name: 'Madrid' });
+    });
+
+    it('updateCity hace PUT y mapea la ciudad', async () => {
+      sessionStorage.clear();
+      sessionStorage.setItem('ticketera.admin.token', 'jwt-token');
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ id: 2, code: 'LIM', name: 'Lima Metropolitana' }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const city = await EventService.updateCity(2, { name: 'Lima Metropolitana' });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${APP_CONFIG.CITIES_ENDPOINT}/2`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer jwt-token',
+          },
+          body: JSON.stringify({ name: 'Lima Metropolitana' }),
+        },
+      );
+      expect(city.name).toBe('Lima Metropolitana');
+    });
+
+    it('deleteCity hace DELETE con Bearer y no devuelve nada', async () => {
+      sessionStorage.clear();
+      sessionStorage.setItem('ticketera.admin.token', 'jwt-token');
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+      vi.stubGlobal('fetch', fetchMock);
+
+      await EventService.deleteCity(3);
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${APP_CONFIG.CITIES_ENDPOINT}/3`,
+        {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer jwt-token',
+          },
+        },
+      );
+    });
+
+    it('deleteCity falla con mensaje de formato si el body no es JSON', async () => {
+      sessionStorage.clear();
+      sessionStorage.setItem('ticketera.admin.token', 'jwt-token');
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: false,
+        status: 500,
+        text: async () => 'boom',
+      }));
+      await expect(EventService.deleteCity(3)).rejects.toThrow('formato válido');
+    });
+
+    it('deleteCity lanza AdminRequestError con el status y mensaje del servidor', async () => {
+      sessionStorage.clear();
+      sessionStorage.setItem('ticketera.admin.token', 'jwt-token');
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: false,
+        status: 422,
+        text: async () => JSON.stringify({ message: 'tiene entradas' }),
+      }));
+      const error: unknown = await EventService.deleteCity(3).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(AdminRequestError);
+      expect((error as AdminRequestError).status).toBe(422);
+      expect((error as AdminRequestError).message).toContain('regla de negocio');
     });
   });
 });

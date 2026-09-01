@@ -2,10 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   ADMIN_EDITABLE_STATUSES,
   createAdminPanelElement,
+  toCityPayload,
   toDateTimeLocalValue,
   toEventPayload,
   validateAdminForm,
+  validateCityForm,
   type AdminFormValues,
+  type CityFormValues,
 } from '../../src/components/AdminPanel/AdminPanel';
 import { AdminAuthService, promptAdminLogin } from '../../src/services/auth.service';
 import {
@@ -13,7 +16,7 @@ import {
   EventService,
   type CityOption,
 } from '../../src/services/event.service';
-import { EventStatus, type Event } from '../../src/models';
+import { EventStatus, type City, type Event } from '../../src/models';
 
 vi.mock('../../src/services/auth.service', async (importOriginal) => {
   const actual =
@@ -65,11 +68,18 @@ const validValues = (overrides: Partial<AdminFormValues> = {}): AdminFormValues 
 });
 
 function openPanel(
-  options: { cities?: CityOption[]; onEventSaved?: (event: Event) => void } = {},
+  options: {
+    cities?: CityOption[];
+    onEventSaved?: (event: Event) => void;
+    onCitySaved?: (city: City) => void;
+    onCityDeleted?: (cityId: number) => void;
+  } = {},
 ): { section: HTMLElement } {
   const section = createAdminPanelElement({
     cities: options.cities ?? cities,
     onEventSaved: options.onEventSaved ?? (() => undefined),
+    onCitySaved: options.onCitySaved ?? (() => undefined),
+    onCityDeleted: options.onCityDeleted ?? (() => undefined),
   });
   return { section };
 }
@@ -191,7 +201,7 @@ describe('AdminPanel', () => {
   });
 
   it('pinta "Sesión activa" y muestra Salir cuando hay sesión', () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     const { section } = openPanel();
     expect(section.querySelector('#admin-estado')?.textContent).toBe('Sesión activa');
     expect((section.querySelector('#btn-salir-admin') as HTMLButtonElement).hidden).toBe(false);
@@ -221,8 +231,27 @@ describe('AdminPanel', () => {
     expect(formVisible(section)).toBe(false);
   });
 
+  it('usa las ciudades cargadas al abrir el formulario de evento', async () => {
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+    vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+      { id: 1, code: 'BOG', name: 'Bogotá' },
+      { id: 2, code: 'LIM', name: 'Lima' },
+    ]);
+    const { section } = openPanel();
+
+    await vi.waitFor(() => {
+      expect(section.querySelectorAll('.btn-editar-ciudad').length).toBe(2);
+    });
+
+    (section.querySelector('#btn-nuevo-evento') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(formVisible(section)).toBe(true));
+
+    const citySelect = section.querySelector('#admin-city') as HTMLSelectElement;
+    expect(citySelect.options.length).toBe(cities.length + 1);
+  });
+
   it('crea un evento con los valores del formulario y cierra el panel', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     const saved = buildEvent({ id: 9, featured: true });
     const createSpy = vi.spyOn(EventService, 'createEvent').mockResolvedValue(saved);
     const onEventSaved = vi.fn();
@@ -260,7 +289,7 @@ describe('AdminPanel', () => {
   });
 
   it('muestra el error de validación y no llama al servicio', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     const createSpy = vi.spyOn(EventService, 'createEvent').mockResolvedValue(buildEvent());
     const { section } = openPanel();
 
@@ -277,7 +306,7 @@ describe('AdminPanel', () => {
   });
 
   it('cancelar cierra y limpia el formulario', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     const { section } = openPanel();
 
     (section.querySelector('#btn-nuevo-evento') as HTMLButtonElement).click();
@@ -291,7 +320,7 @@ describe('AdminPanel', () => {
   });
 
   it('edita un evento: precarga los valores y actualiza por PUT', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     const saved = buildEvent({ name: 'Jazz Fusión Edit' });
     const updateSpy = vi.spyOn(EventService, 'updateEvent').mockResolvedValue(saved);
     const onEventSaved = vi.fn();
@@ -322,7 +351,7 @@ describe('AdminPanel', () => {
   });
 
   it('editar con ciudad y estado ausentes deja los selects sin selección', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     const { section } = openPanel({ cities: [{ id: 1, name: 'Bogotá' }] });
 
     section.dispatchEvent(
@@ -339,7 +368,7 @@ describe('AdminPanel', () => {
   });
 
   it('editar precarga el checkbox "Destacado"', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     const { section } = openPanel();
 
     section.dispatchEvent(
@@ -351,7 +380,7 @@ describe('AdminPanel', () => {
   });
 
   it('Salir cierra sesión, limpia el formulario y actualiza el estado', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     const { section } = openPanel();
     expect(section.querySelector('#admin-estado')?.textContent).toBe('Sesión activa');
 
@@ -367,7 +396,7 @@ describe('AdminPanel', () => {
   });
 
   it('muestra el mensaje de un error genérico', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     vi.spyOn(EventService, 'createEvent').mockRejectedValue(new Error('boom genérico'));
     const { section } = openPanel();
 
@@ -386,7 +415,7 @@ describe('AdminPanel', () => {
   });
 
   it('muestra el mensaje por defecto si el error no es una instancia de Error', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     vi.spyOn(EventService, 'createEvent').mockRejectedValue('raw-string');
     const { section } = openPanel();
 
@@ -404,7 +433,7 @@ describe('AdminPanel', () => {
   });
 
   it('trata los AdminRequestError no-401 como genéricos', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     vi.spyOn(EventService, 'createEvent').mockRejectedValue(
       new AdminRequestError(409, 'conflicto server'),
     );
@@ -424,14 +453,14 @@ describe('AdminPanel', () => {
   });
 
   it('reintenta guardar tras un 401 si el re-login tiene éxito', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     const saved = buildEvent({ id: 3 });
     const createSpy = vi
       .spyOn(EventService, 'createEvent')
       .mockRejectedValueOnce(new AdminRequestError(401, 'caducó'))
       .mockResolvedValueOnce(saved);
     promptMock.mockImplementation(() => {
-      AdminAuthService.login('admin', 'admin');
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
       return Promise.resolve(true);
     });
     const onEventSaved = vi.fn();
@@ -450,7 +479,7 @@ describe('AdminPanel', () => {
   });
 
   it('cancela el guardado si el re-login se rechaza', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     vi.spyOn(EventService, 'createEvent').mockRejectedValueOnce(
       new AdminRequestError(401, 'caducó'),
     );
@@ -471,7 +500,7 @@ describe('AdminPanel', () => {
   });
 
   it('muestra el error del reintento si el segundo intento falla con Error', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     vi.spyOn(EventService, 'createEvent')
       .mockRejectedValueOnce(new AdminRequestError(401, 'caducó'))
       .mockRejectedValueOnce(new Error('retry boom'));
@@ -492,7 +521,7 @@ describe('AdminPanel', () => {
   });
 
   it('muestra el mensaje por defecto si el reintento falla sin Error', async () => {
-    AdminAuthService.login('admin', 'admin');
+    sessionStorage.setItem('ticketera.admin.token', 'admin-token');
     vi.spyOn(EventService, 'createEvent')
       .mockRejectedValueOnce(new AdminRequestError(401, 'caducó'))
       .mockRejectedValueOnce('oops');
@@ -510,5 +539,483 @@ describe('AdminPanel', () => {
         (section.querySelector('#bloque-admin-error') as HTMLElement).textContent,
       ).toContain('No fue posible guardar el evento.'),
     );
+  });
+
+  describe('gestión de ciudades', () => {
+    const cityFormVisible = (section: HTMLElement): boolean => {
+      const container = section.querySelector('#contenedor-form-admin') as HTMLElement;
+      return !container.classList.contains('hidden') &&
+        container.querySelector('#form-admin-ciudad') !== null;
+    };
+
+    const fillCityForm = (section: HTMLElement, code: string, name: string): void => {
+      setField(section, 'admin-city-code', code);
+      setField(section, 'admin-city-name', name);
+    };
+
+    const cityFormOf = (section: HTMLElement): HTMLFormElement =>
+      section.querySelector('#form-admin-ciudad') as HTMLFormElement;
+
+    it('validateCityForm rechaza cada campo inválido', () => {
+      expect(validateCityForm({ code: '', name: 'Lima' })).toContain('El código');
+      expect(validateCityForm({ code: 'lim', name: 'Lima' })).toContain('mayúsculas');
+      expect(validateCityForm({ code: 'BOG', name: '  ' })).toContain('El nombre');
+      expect(validateCityForm({ code: 'BOG', name: 'Bogotá' })).toBeNull();
+    });
+
+    it('toCityPayload normaliza el código y recorta el nombre', () => {
+      expect(toCityPayload({ code: '  lim ', name: ' Lima ' }, null)).toEqual({
+        code: 'LIM',
+        name: 'Lima',
+      });
+    });
+
+    it('abre el formulario "Nueva ciudad" tras iniciar sesión', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      const { section } = openPanel();
+
+      (section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(cityFormVisible(section)).toBe(true));
+
+      expect(section.querySelector('#form-admin-ciudad')?.textContent).toContain('Crear nueva ciudad');
+      expect(section.querySelector('#titulo-panel-admin')?.textContent).toContain('Nueva ciudad');
+    });
+
+    it('no abre el formulario de ciudad si el login se cancela', async () => {
+      sessionStorage.clear();
+      promptMock.mockResolvedValue(false);
+      const { section } = openPanel();
+
+      (section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement).click();
+      await flush();
+
+      expect(cityFormVisible(section)).toBe(false);
+    });
+
+    it('crea una ciudad y la agrega a la lista', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      const savedCity = { id: 4, code: 'MAD', name: 'Madrid' };
+      const createCitySpy = vi
+        .spyOn(EventService, 'createCity')
+        .mockResolvedValue(savedCity);
+      const onCitySaved = vi.fn();
+      const { section } = openPanel({ onCitySaved });
+
+      (section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(cityFormVisible(section)).toBe(true));
+
+      fillCityForm(section, 'MAD', 'Madrid');
+      cityFormOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+      await vi.waitFor(() => expect(onCitySaved).toHaveBeenCalledWith(savedCity));
+      expect(createCitySpy).toHaveBeenCalledWith({ code: 'MAD', name: 'Madrid' });
+      expect(cityFormVisible(section)).toBe(false);
+    });
+
+    it('ordena la lista al guardar una ciudad cuando hay varias ciudades', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+        { id: 1, code: 'BOG', name: 'Bogotá' },
+        { id: 2, code: 'LIM', name: 'Lima' },
+      ]);
+      const savedCity = { id: 4, code: 'MAD', name: 'Madrid' };
+      const createCitySpy = vi.spyOn(EventService, 'createCity').mockResolvedValue(savedCity);
+      const onCitySaved = vi.fn();
+      const { section } = openPanel({ onCitySaved });
+
+      await vi.waitFor(() => {
+        expect(section.querySelectorAll('.btn-editar-ciudad').length).toBe(2);
+      });
+
+      (section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(cityFormVisible(section)).toBe(true));
+      fillCityForm(section, 'MAD', 'Madrid');
+      cityFormOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+      await vi.waitFor(() => expect(onCitySaved).toHaveBeenCalledWith(savedCity));
+      expect(createCitySpy).toHaveBeenCalledWith({ code: 'MAD', name: 'Madrid' });
+      expect(section.querySelector('#contenedor-ciudades')?.textContent).toContain('Madrid');
+    });
+
+    it('ordena la lista al reintentar guardar una ciudad con varias ciudades', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+        { id: 1, code: 'BOG', name: 'Bogotá' },
+        { id: 2, code: 'LIM', name: 'Lima' },
+      ]);
+      const savedCity = { id: 5, code: 'BOG', name: 'Bogotá Actualizada' };
+      const createCitySpy = vi
+        .spyOn(EventService, 'createCity')
+        .mockRejectedValueOnce(new AdminRequestError(401, 'caducó'))
+        .mockResolvedValueOnce(savedCity);
+      promptMock.mockImplementation(() => {
+        sessionStorage.setItem('ticketera.admin.token', 'nuevo-token');
+        return Promise.resolve(true);
+      });
+      const onCitySaved = vi.fn();
+      const { section } = openPanel({ onCitySaved });
+
+      await vi.waitFor(() => {
+        expect(section.querySelectorAll('.btn-editar-ciudad').length).toBe(2);
+      });
+
+      (section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(cityFormVisible(section)).toBe(true));
+      fillCityForm(section, 'BOG', 'Bogotá Actualizada');
+      cityFormOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+      await vi.waitFor(() => expect(onCitySaved).toHaveBeenCalledWith(savedCity));
+      expect(createCitySpy).toHaveBeenCalledTimes(2);
+      expect(section.querySelector('#contenedor-ciudades')?.textContent).toContain('Bogotá Actualizada');
+    });
+
+    it('muestra error de validación de ciudad y no llama al servicio', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      const createCitySpy = vi.spyOn(EventService, 'createCity');
+      const { section } = openPanel();
+
+      (section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(cityFormVisible(section)).toBe(true));
+
+      fillCityForm(section, 'lim', 'Lima');
+      cityFormOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+      const errorBlock = section.querySelector('#bloque-admin-ciudad-error') as HTMLElement;
+      await vi.waitFor(() => {
+        expect(errorBlock.textContent).toContain('mayúsculas');
+      });
+      expect(errorBlock.classList.contains('hidden')).toBe(false);
+      expect(createCitySpy).not.toHaveBeenCalled();
+    });
+
+    it('renderiza las ciudades con botones de editar y eliminar', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+        { id: 1, code: 'BOG', name: 'Bogotá' },
+        { id: 2, code: 'LIM', name: 'Lima' },
+      ]);
+      const { section } = openPanel();
+
+      await vi.waitFor(() => {
+        expect(section.querySelectorAll('.btn-editar-ciudad').length).toBe(2);
+      });
+      expect(section.querySelector('#contenedor-ciudades')?.textContent).toContain('Bogotá');
+      expect(section.querySelector('#contenedor-ciudades')?.textContent).toContain('Lima');
+    });
+
+    it('edita una ciudad precargando los valores', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+        { id: 2, code: 'LIM', name: 'Lima' },
+      ]);
+      const savedCity = { id: 2, code: 'LIM', name: 'Lima Metropolitana' };
+      const updateCitySpy = vi.spyOn(EventService, 'updateCity').mockResolvedValue(savedCity);
+      const onCitySaved = vi.fn();
+      const { section } = openPanel({ onCitySaved });
+
+      await vi.waitFor(() => {
+        expect(section.querySelectorAll('.btn-editar-ciudad').length).toBe(1);
+      });
+      (section.querySelector('.btn-editar-ciudad') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(cityFormVisible(section)).toBe(true));
+
+      expect((section.querySelector('#admin-city-code') as HTMLInputElement).value).toBe('LIM');
+      expect((section.querySelector('#admin-city-name') as HTMLInputElement).value).toBe('Lima');
+      expect(section.querySelector('#form-admin-ciudad')?.textContent).toContain('Editar: Lima');
+
+      fillCityForm(section, 'LIM', 'Lima Metropolitana');
+      cityFormOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+      await vi.waitFor(() => expect(onCitySaved).toHaveBeenCalledWith(savedCity));
+      expect(updateCitySpy).toHaveBeenCalledWith(2, { code: 'LIM', name: 'Lima Metropolitana' });
+      expect(cityFormVisible(section)).toBe(false);
+    });
+
+    it('elimina una ciudad tras confirmar', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+        { id: 1, code: 'BOG', name: 'Bogotá' },
+      ]);
+      const deleteSpy = vi.spyOn(EventService, 'deleteCity').mockResolvedValue(undefined);
+      const onCityDeleted = vi.fn();
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const { section } = openPanel({ onCityDeleted });
+
+      await vi.waitFor(() => {
+        expect(section.querySelectorAll('.btn-eliminar-ciudad').length).toBe(1);
+      });
+      (section.querySelector('.btn-eliminar-ciudad') as HTMLButtonElement).click();
+
+      await vi.waitFor(() => expect(onCityDeleted).toHaveBeenCalledWith(1));
+      expect(deleteSpy).toHaveBeenCalledWith(1);
+    });
+
+    it('no elimina la ciudad si se cancela el confirm', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+        { id: 1, code: 'BOG', name: 'Bogotá' },
+      ]);
+      const deleteSpy = vi.spyOn(EventService, 'deleteCity');
+      vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const { section } = openPanel();
+
+      await vi.waitFor(() => {
+        expect(section.querySelectorAll('.btn-eliminar-ciudad').length).toBe(1);
+      });
+      (section.querySelector('.btn-eliminar-ciudad') as HTMLButtonElement).click();
+      await flush();
+
+      expect(deleteSpy).not.toHaveBeenCalled();
+    });
+
+    it('muestra el mensaje al fallar la eliminación de una ciudad', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+        { id: 1, code: 'BOG', name: 'Bogotá' },
+      ]);
+      vi.spyOn(EventService, 'deleteCity').mockRejectedValue(new Error('boom ciudad'));
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
+      const { section } = openPanel();
+
+      await vi.waitFor(() => {
+        expect(section.querySelectorAll('.btn-eliminar-ciudad').length).toBe(1);
+      });
+      (section.querySelector('.btn-eliminar-ciudad') as HTMLButtonElement).click();
+
+      await vi.waitFor(() => expect(alertSpy).toHaveBeenCalled());
+      expect(alertSpy.mock.calls[0][0]).toContain('boom ciudad');
+    });
+
+    it('reintenta eliminar tras un 401 con re-login exitoso', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+        { id: 1, code: 'BOG', name: 'Bogotá' },
+      ]);
+      const deleteSpy = vi
+        .spyOn(EventService, 'deleteCity')
+        .mockRejectedValueOnce(new AdminRequestError(401, 'caducó'))
+        .mockResolvedValueOnce(undefined);
+      promptMock.mockImplementation(() => {
+        sessionStorage.setItem('ticketera.admin.token', 'nuevo-token');
+        return Promise.resolve(true);
+      });
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const onCityDeleted = vi.fn();
+      const { section } = openPanel({ onCityDeleted });
+
+      await vi.waitFor(() => {
+        expect(section.querySelectorAll('.btn-eliminar-ciudad').length).toBe(1);
+      });
+      (section.querySelector('.btn-eliminar-ciudad') as HTMLButtonElement).click();
+
+      await vi.waitFor(() => expect(onCityDeleted).toHaveBeenCalledWith(1));
+      expect(deleteSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('cancela la eliminación si el re-login de ciudad se rechaza', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+        { id: 1, code: 'BOG', name: 'Bogotá' },
+      ]);
+      vi.spyOn(EventService, 'deleteCity').mockRejectedValueOnce(
+        new AdminRequestError(401, 'caducó'),
+      );
+      promptMock.mockResolvedValue(false);
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const { section } = openPanel();
+
+      await vi.waitFor(() => {
+        expect(section.querySelectorAll('.btn-eliminar-ciudad').length).toBe(1);
+      });
+      (section.querySelector('.btn-eliminar-ciudad') as HTMLButtonElement).click();
+      await flush();
+
+      expect(section.querySelectorAll('.btn-eliminar-ciudad').length).toBe(1);
+    });
+
+    it('muestra el error del reintento al fallar la eliminación de ciudad', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+        { id: 1, code: 'BOG', name: 'Bogotá' },
+      ]);
+      vi.spyOn(EventService, 'deleteCity')
+        .mockRejectedValueOnce(new AdminRequestError(401, 'caducó'))
+        .mockRejectedValueOnce(new Error('retry boom'));
+      promptMock.mockResolvedValue(true);
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
+      const { section } = openPanel();
+
+      await vi.waitFor(() => {
+        expect(section.querySelectorAll('.btn-eliminar-ciudad').length).toBe(1);
+      });
+      (section.querySelector('.btn-eliminar-ciudad') as HTMLButtonElement).click();
+
+      await vi.waitFor(() => expect(alertSpy).toHaveBeenCalled());
+      expect(alertSpy.mock.calls[0][0]).toContain('retry boom');
+    });
+
+    it('reintenta guardar una ciudad tras un 401 con re-login exitoso', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      const savedCity = { id: 5, code: 'BOG', name: 'Bogotá' };
+      const createCitySpy = vi
+        .spyOn(EventService, 'createCity')
+        .mockRejectedValueOnce(new AdminRequestError(401, 'caducó'))
+        .mockResolvedValueOnce(savedCity);
+      promptMock.mockImplementation(() => {
+        sessionStorage.setItem('ticketera.admin.token', 'nuevo-token');
+        return Promise.resolve(true);
+      });
+      const onCitySaved = vi.fn();
+      const { section } = openPanel({ onCitySaved });
+
+      (section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(cityFormVisible(section)).toBe(true));
+      fillCityForm(section, 'BOG', 'Bogotá');
+      cityFormOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+      await vi.waitFor(() => expect(onCitySaved).toHaveBeenCalledWith(savedCity));
+      expect(createCitySpy).toHaveBeenCalledTimes(2);
+      expect(cityFormVisible(section)).toBe(false);
+    });
+
+    it('muestra el error del reintento si falla el guardado de ciudad', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'createCity')
+        .mockRejectedValueOnce(new AdminRequestError(401, 'caducó'))
+        .mockRejectedValueOnce(new Error('retry boom'));
+      promptMock.mockResolvedValue(true);
+      const { section } = openPanel();
+
+      (section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(cityFormVisible(section)).toBe(true));
+      fillCityForm(section, 'BOG', 'Bogotá');
+      cityFormOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+      await vi.waitFor(() =>
+        expect(
+          (section.querySelector('#bloque-admin-ciudad-error') as HTMLElement).textContent,
+        ).toContain('retry boom'),
+      );
+      expect(cityFormVisible(section)).toBe(true);
+    });
+
+    it('cancela el guardado de ciudad si el re-login se rechaza', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'createCity').mockRejectedValueOnce(
+        new AdminRequestError(401, 'caducó'),
+      );
+      promptMock.mockResolvedValue(false);
+      const { section } = openPanel();
+
+      (section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(cityFormVisible(section)).toBe(true));
+      fillCityForm(section, 'BOG', 'Bogotá');
+      cityFormOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+      await vi.waitFor(() =>
+        expect(
+          (section.querySelector('#bloque-admin-ciudad-error') as HTMLElement).textContent,
+        ).toContain('Acceso cancelado'),
+      );
+    });
+
+    it('muestra el mensaje al fallar el guardado de ciudad con error genérico', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'createCity').mockRejectedValue(new Error('boom genérico ciudad'));
+      const { section } = openPanel();
+
+      (section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(cityFormVisible(section)).toBe(true));
+      fillCityForm(section, 'BOG', 'Bogotá');
+      cityFormOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+      await vi.waitFor(() =>
+        expect(
+          (section.querySelector('#bloque-admin-ciudad-error') as HTMLElement).textContent,
+        ).toContain('boom genérico ciudad'),
+      );
+    });
+
+    it('muestra el mensaje por defecto si el guardado de ciudad falla sin Error', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'createCity').mockRejectedValue('raw-string-ciudad');
+      const { section } = openPanel();
+
+      (section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(cityFormVisible(section)).toBe(true));
+      fillCityForm(section, 'BOG', 'Bogotá');
+      cityFormOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+      await vi.waitFor(() =>
+        expect(
+          (section.querySelector('#bloque-admin-ciudad-error') as HTMLElement).textContent,
+        ).toContain('No fue posible guardar la ciudad.'),
+      );
+      expect(cityFormVisible(section)).toBe(true);
+    });
+
+    it('muestra el mensaje por defecto si el reintento de guardado de ciudad falla sin Error', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'createCity')
+        .mockRejectedValueOnce(new AdminRequestError(401, 'caducó'))
+        .mockRejectedValueOnce('oops-ciudad');
+      promptMock.mockResolvedValue(true);
+      const { section } = openPanel();
+
+      (section.querySelector('#btn-nueva-ciudad') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(cityFormVisible(section)).toBe(true));
+      fillCityForm(section, 'BOG', 'Bogotá');
+      cityFormOf(section).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+      await vi.waitFor(() =>
+        expect(
+          (section.querySelector('#bloque-admin-ciudad-error') as HTMLElement).textContent,
+        ).toContain('No fue posible guardar la ciudad.'),
+      );
+      expect(cityFormVisible(section)).toBe(true);
+    });
+
+    it('muestra el mensaje por defecto si la eliminación de ciudad falla sin Error', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+        { id: 1, code: 'BOG', name: 'Bogotá' },
+      ]);
+      vi.spyOn(EventService, 'deleteCity').mockRejectedValue('raw-delete');
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
+      const { section } = openPanel();
+
+      await vi.waitFor(() => {
+        expect(section.querySelectorAll('.btn-eliminar-ciudad').length).toBe(1);
+      });
+      (section.querySelector('.btn-eliminar-ciudad') as HTMLButtonElement).click();
+
+      await vi.waitFor(() => expect(alertSpy).toHaveBeenCalled());
+      expect(alertSpy.mock.calls[0][0]).toContain('No fue posible eliminar la ciudad.');
+    });
+
+    it('muestra el mensaje por defecto si el reintento de eliminación falla sin Error', async () => {
+      sessionStorage.setItem('ticketera.admin.token', 'admin-token');
+      vi.spyOn(EventService, 'getAllCities').mockResolvedValue([
+        { id: 1, code: 'BOG', name: 'Bogotá' },
+      ]);
+      vi.spyOn(EventService, 'deleteCity')
+        .mockRejectedValueOnce(new AdminRequestError(401, 'caducó'))
+        .mockRejectedValueOnce('raw-retry');
+      promptMock.mockResolvedValue(true);
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
+      const { section } = openPanel();
+
+      await vi.waitFor(() => {
+        expect(section.querySelectorAll('.btn-eliminar-ciudad').length).toBe(1);
+      });
+      (section.querySelector('.btn-eliminar-ciudad') as HTMLButtonElement).click();
+
+      await vi.waitFor(() => expect(alertSpy).toHaveBeenCalled());
+      expect(alertSpy.mock.calls[0][0]).toContain('No fue posible eliminar la ciudad.');
+    });
   });
 });

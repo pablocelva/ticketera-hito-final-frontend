@@ -1,53 +1,61 @@
 import { renderIcon } from '../utils/icon.utils';
 import { Lock, X } from 'lucide';
+import { APP_CONFIG } from '../config/app.config';
 
-const USERNAME_KEY = 'ticketera.admin.username';
-const PASSWORD_KEY = 'ticketera.admin.password';
-
-function toBase64(value: string): string {
-  const bytes = new TextEncoder().encode(value);
-  let binary = '';
-  // c8 ignore next -- la cadena siempre incluye el separador ":" (mínimo 1 byte)
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary);
-}
-
-export function buildBasicAuthHeader(username: string, password: string): string {
-  return `Basic ${toBase64(`${username}:${password}`)}`;
-}
+const TOKEN_KEY = 'ticketera.admin.token';
 
 export class AdminAuthService {
   static isLoggedIn(): boolean {
-    return (
-      sessionStorage.getItem(USERNAME_KEY) !== null &&
-      sessionStorage.getItem(PASSWORD_KEY) !== null
-    );
+    return sessionStorage.getItem(TOKEN_KEY) !== null;
   }
 
-  static login(username: string, password: string): void {
-    sessionStorage.setItem(USERNAME_KEY, username);
-    sessionStorage.setItem(PASSWORD_KEY, password);
+  static async login(email: string, password: string): Promise<boolean> {
+    if (email.trim() === '' || password === '') {
+      return false;
+    }
+    try {
+      const response = await fetch(APP_CONFIG.LOGIN_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      if (!response.ok) {
+        return false;
+      }
+      const data: unknown = await response.json();
+      if (typeof data !== 'object' || data === null) {
+        return false;
+      }
+      const token = (data as Record<string, unknown>).token;
+      if (typeof token !== 'string' || token.trim() === '') {
+        return false;
+      }
+      sessionStorage.setItem(TOKEN_KEY, token);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   static logout(): void {
-    sessionStorage.removeItem(USERNAME_KEY);
-    sessionStorage.removeItem(PASSWORD_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+  }
+
+  static getToken(): string | null {
+    return sessionStorage.getItem(TOKEN_KEY);
   }
 
   static getAuthHeaders(): Record<string, string> {
-    const username = sessionStorage.getItem(USERNAME_KEY);
-    const password = sessionStorage.getItem(PASSWORD_KEY);
-    if (username === null || password === null) {
+    const token = sessionStorage.getItem(TOKEN_KEY);
+    if (token === null) {
       return {};
     }
-    return { Authorization: buildBasicAuthHeader(username, password) };
+    return { Authorization: `Bearer ${token}` };
   }
 }
 
 export interface AdminLoginCallbacks {
-  onLogin: (username: string, password: string) => void;
+  onLogin: (email: string, password: string) => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -78,14 +86,14 @@ function buildAdminLoginHtml(): string {
 
         <form id="form-login-admin" class="space-y-3" novalidate>
           <div class="space-y-1.5">
-            <label for="admin-usuario" class="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-300">Usuario</label>
+            <label for="admin-usuario" class="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-300">Email</label>
             <input
-              type="text"
+              type="email"
               id="admin-usuario"
-              name="usuario"
+              name="email"
               autocomplete="username"
               class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-violet-600 focus:ring-1 focus:ring-violet-600 transition-all duration-150"
-              placeholder="admin"
+              placeholder="admin@ticketera.com"
               required
             />
           </div>
@@ -103,7 +111,7 @@ function buildAdminLoginHtml(): string {
           </div>
 
           <div id="bloque-login-error" class="hidden text-xs font-bold text-red-400 bg-red-950/70 border border-red-800/80 rounded-lg p-3">
-            Usuario y contraseña son obligatorios.
+            Email y contraseña son obligatorios.
           </div>
 
           <button
@@ -134,18 +142,31 @@ export function createAdminLoginModal(callbacks: AdminLoginCallbacks): HTMLEleme
   const password = overlay.querySelector('#admin-password') as HTMLInputElement | null;
   const errorBlock = overlay.querySelector('#bloque-login-error') as HTMLElement | null;
   const cancelButton = overlay.querySelector('#btn-cancelar-login') as HTMLButtonElement | null;
+  const submitButton = overlay.querySelector('#btn-acceder') as HTMLButtonElement | null;
 
   // c8 ignore next -- el template siempre emite todos los controles
   if (form !== null && usuario !== null && password !== null && errorBlock !== null && cancelButton !== null) {
     form.addEventListener('submit', (submitEvent) => {
       submitEvent.preventDefault();
-      const username = usuario.value.trim();
+      const email = usuario.value.trim();
       const passwordValue = password.value;
-      if (username === '' || passwordValue === '') {
+      if (email === '' || passwordValue === '') {
+        errorBlock.textContent = 'Email y contraseña son obligatorios.';
         errorBlock.classList.remove('hidden');
         return;
       }
-      callbacks.onLogin(username, passwordValue);
+      void Promise.resolve(callbacks.onLogin(email, passwordValue)).then((ok) => {
+        if (ok === false && errorBlock !== null) {
+          errorBlock.textContent = 'Las credenciales no son válidas. Inténtalo de nuevo.';
+          errorBlock.classList.remove('hidden');
+        }
+        if (submitButton !== null) {
+          submitButton.disabled = false;
+        }
+      });
+      if (submitButton !== null) {
+        submitButton.disabled = true;
+      }
     });
     cancelButton.addEventListener('click', () => callbacks.onCancel());
   }
@@ -156,10 +177,13 @@ export function createAdminLoginModal(callbacks: AdminLoginCallbacks): HTMLEleme
 export function promptAdminLogin(): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const overlay = createAdminLoginModal({
-      onLogin: (username, password) => {
-        AdminAuthService.login(username, password);
-        overlay.remove();
-        resolve(true);
+      onLogin: async (email, password): Promise<boolean> => {
+        const ok = await AdminAuthService.login(email, password);
+        if (ok) {
+          overlay.remove();
+          resolve(true);
+        }
+        return ok;
       },
       onCancel: () => {
         overlay.remove();
@@ -168,7 +192,7 @@ export function promptAdminLogin(): Promise<boolean> {
     });
     document.body.appendChild(overlay);
     const focusTarget = overlay.querySelector('#admin-usuario') as HTMLInputElement | null;
-    // c8 ignore next -- el modal siempre incluye el campo de usuario
+    // c8 ignore next -- el modal siempre incluye el campo de email
     focusTarget?.focus();
   });
 }

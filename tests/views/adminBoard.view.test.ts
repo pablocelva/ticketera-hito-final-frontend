@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AdminBoardView } from '../../src/views/adminBoard.view';
-import { EventStatus, type Event } from '../../src/models';
+import { EventStatus, type Event, type City } from '../../src/models';
 import type { CityOption } from '../../src/services/event.service';
 
 vi.mock('../../src/components/EventCard', () => ({
@@ -264,6 +264,21 @@ describe('AdminBoardView', () => {
       onCityDeleted: expect.any(Function),
     });
     expect(getEl('contenedor-admin').children.length).toBe(1);
+  });
+
+  it('renderAdminPanel usa callbacks por defecto cuando no se pasan', () => {
+    setDom(IDS);
+    const view = new AdminBoardView();
+    const onSaved = vi.fn();
+    view.renderAdminPanel(cities, onSaved);
+
+    const options = panelMock.mock.calls[0][0] as {
+      onEventSaved: (event: Event) => void;
+      onCitySaved: (city: City) => void;
+      onCityDeleted: (cityId: number) => void;
+    };
+    expect(() => options.onCitySaved({ id: 1, code: 'X', name: 'Ciudad' })).not.toThrow();
+    expect(() => options.onCityDeleted(1)).not.toThrow();
   });
 
   it('renderAdminPanel tolera errores al crear el panel', () => {
