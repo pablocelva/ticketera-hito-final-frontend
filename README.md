@@ -36,14 +36,27 @@ Repositorios que sirven de base a este proyecto:
 ## Integración con el backend
 
 - Endpoints consumidos: `GET /api/v1/events`, `GET /api/v1/cities`, `POST /api/v1/orders`,
-  `GET /api/v1/events/{id}/tickets` y, desde el panel admin, `POST /api/v1/events` /
-  `PUT /api/v1/events/{id}`, **`POST /api/v1/cities` / `PUT /api/v1/cities/{id}` / `DELETE /api/v1/cities/{id}`**.
-- **Catálogo y creación de reservas son rutas públicas** (`permitAll()` en `SecurityConfig`); el resto
-  del API está protegido con **HTTP Basic** y las rutas de Swagger quedan restringidas en el perfil
-  `prod`.
+  `GET /api/v1/events/{id}/tickets`, `POST /api/v1/auth/login` (login del panel admin) y, desde el
+  panel admin, `POST /api/v1/events` / `PUT /api/v1/events/{id}`,
+  **`POST /api/v1/cities` / `PUT /api/v1/cities/{id}` / `DELETE /api/v1/cities/{id}`**.
+- **Catálogo, creación de reservas y `POST /api/v1/auth/login` son rutas públicas** (`permitAll()`
+  en `SecurityConfig`); el resto del admin está protegido con **JWT** (rol `ROLE_ADMIN`, token
+  `Bearer`) y las mutaciones requieren autenticación.
 - **CORS:** el backend habilita `GET/POST/PUT/DELETE` en `/api/**` para los orígenes configurados
   en `allowedOrigins`.
 - **En desarrollo**, Vite proxea `/api` → `http://localhost:8081` (sin problemas de CORS local).
+
+| Método | Endpoint | Respuesta |
+|---|---|---|
+| `GET` | `/api/v1/events` | Cartelera (`200`, array de `EventResponse`) |
+| `GET` | `/api/v1/cities` | Ciudades (`200`, array `{ id, code, name }`) |
+| `POST` | `/api/v1/orders` | Reserva (`201` / `400` payload inválido / `404` evento inexistente / `422` sin stock) |
+| `POST` | `/api/v1/auth/login` | Login admin (`200` token JWT / `401` credenciales inválidas) |
+| `POST` | `/api/v1/events` | Crear evento (`201`; requiere `Bearer` de admin) |
+| `PUT` | `/api/v1/events/{id}` | Actualizar evento (`200`; requiere `Bearer` de admin) |
+| `POST` | `/api/v1/cities` | Crear ciudad (`201`; requiere `Bearer` de admin) |
+| `PUT` | `/api/v1/cities/{id}` | Actualizar ciudad (`200`; requiere `Bearer` de admin) |
+| `DELETE` | `/api/v1/cities/{id}` | Eliminar ciudad (`204`; requiere `Bearer` de admin) |
 
 | Método | Endpoint | Respuesta |
 |---|---|---|
@@ -138,7 +151,7 @@ Modelo de ciudad para la gestión del panel de administración:
 | `code` | `string` | Código único (2-5 letras mayúsculas, ej. `LIM`, `BOG`) |
 | `name` | `string` | Nombre legible de la ciudad |
 
-Payloads para mutaciones (requieren Basic Auth):
+Payloads para mutaciones (requieren `Bearer` de admin, rol `ROLE_ADMIN`):
 
 | Payload | Campos |
 |---|---|
@@ -233,11 +246,13 @@ vivo) · `FINISHED` (finalizado) · `CANCELED` (cancelado)
 
 - La app es una **MPA con dos entradas**: `index.html` (cartelera pública) y `admin.html` (panel de
   administración), declaradas en `vite.config.ts`. El bundle público **no incluye** el código admin.
-- **Autenticación:** el backend protege los endpoints de escritura con **HTTP Basic**. El frontend
-  pide usuario y contraseña con un modal (`promptAdminLogin`); con las credenciales `admin`/`admin`
-  `AdminAuthService` construye el header `Authorization: Basic` para `POST/PUT` de eventos.
-- **Seguridad:** la sesión solo oculta la UI de administración; la seguridad real reside en el Basic
-  Auth del backend. La sesión se persiste en `sessionStorage`.
+- **Autenticación:** el backend protege los endpoints de escritura con **JWT** (rol `ROLE_ADMIN`).
+  El frontend pide email y contraseña con un modal (`promptAdminLogin`); `AdminAuthService.login(...)`
+  hace `POST /api/v1/auth/login`, guarda el **token JWT** en `sessionStorage` y `getAuthHeaders()`
+  envía `Authorization: Bearer <token>` en cada `POST/PUT/DELETE` de eventos y ciudades.
+- **Seguridad:** la sesión solo oculta la UI de administración; la seguridad real reside en el JWT del
+  backend (los tokens expiran y las mutaciones exigen rol `ROLE_ADMIN`). La sesión se persiste en
+  `sessionStorage` bajo la clave `ticketera.admin.token`.
 - **Flujo:** si el usuario no está logueado, `main-admin.ts` muestra el modal de login. `AdminBoardView`
   renderiza la grilla con `EventCard` en `adminMode` (botón "Editar") y delega en `AdminPanel` el
   formulario de crear/editar (estado, ciudad, destacado, stock) con validación y manejo de errores de
@@ -267,7 +282,7 @@ vivo) · `FINISHED` (finalizado) · `CANCELED` (cancelado)
 
 ## Tests
 
-Suite actual: **21 archivos / 225 tests** en verde.
+Suite actual: **21 archivos / 273 tests** en verde.
 
 - `tests/utils/` — fechas (ISO), moneda, validaciones, iconos, HTTP, filtros/orden de eventos y URL
   de filtros
@@ -275,7 +290,7 @@ Suite actual: **21 archivos / 225 tests** en verde.
 - `tests/services/` — `EventService` (doble fetch, parseo, map de ciudades, fallos, `createEvent`/
   `updateEvent`, **`getAllCities` / `createCity` / `updateCity` / `deleteCity`**), `BookingService` (confirmación,
   400/404/409/422/502/5xx, mensajes de servidor, respaldo local) y `AdminAuthService`
-  (header Basic, login/logout)
+  (login JWT vía `POST /api/v1/auth/login`, logout, headers `Bearer`, modal de login)
 - `tests/components/` — `BookingForm`, `EventCard` (incl. `adminMode`), `FeaturedBanner`, `EventToolbar`,
   `Footer`, `StateViews`, `LoadingSkeleton` y `AdminPanel` (crear/editar eventos **y ciudades**,
   validación, cierre de sesión, reintento 401)
@@ -285,7 +300,8 @@ Suite actual: **21 archivos / 225 tests** en verde.
 
 > **Cobertura 100 %:** la suite alcanza 100 % en líneas, funciones, ramas y sentencias
 > (`pnpm run coverage`). El `exclude` ignora los bootstraps `src/main.ts` y `src/main-admin.ts`, los
-> barrels `**/index.ts` y archivos de config/build. Unas pocas guardias de nulidad son inalcanzables
+> barrels `**/index.ts`, `src/models/city.ts` (modelo tipo-solo, sin código en runtime) y archivos de
+> config/build. Unas pocas guardias de nulidad son inalcanzables
 > por diseño y están documentadas con `/* c8 ignore */` en el código.
 
 ## Personalización de datos
