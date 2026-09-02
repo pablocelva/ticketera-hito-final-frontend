@@ -1,6 +1,7 @@
 import { type Booking, BookingStatus, type CreateBookingRequest } from '../models';
 import { APP_CONFIG } from '../config/app.config';
 import { parseJsonResponse } from '../utils/http.utils';
+import { AuthService } from './auth.service';
 
 function isBookingRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -29,7 +30,7 @@ export function parseBooking(item: unknown): Booking {
     eventId: asString(item.eventId, ''),
     customerName: asString(item.customerName, ''),
     customerEmail: asString(item.customerEmail, ''),
-    quantity: asNumber(item.ticketsPurchased ?? item.quantity, 0),  // ← CAMBIO A
+    quantity: asNumber(item.ticketsPurchased ?? item.quantity, 0),
     unitPrice: asNumber(item.unitPrice, 0),
     totalPrice: asNumber(item.totalPrice, 0),
     status,
@@ -85,7 +86,7 @@ function buildBookingErrorMessage(
   if (status === 409) {
     return 'No hay entradas suficientes para el evento seleccionado.';
   }
-  if (status === 422) {  // ← CAMBIO B (nuevo bloque)
+  if (status === 422) {
     return 'No hay entradas suficientes para el evento seleccionado.';
   }
   if (status === 502 || status === 503 || status === 504) {
@@ -122,7 +123,10 @@ export class BookingService {
     try {
       const response = await fetch(APP_CONFIG.BOOKINGS_ENDPOINT, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...AuthService.getAuthHeaders(),
+        },
         body: JSON.stringify(payload),
       });
 

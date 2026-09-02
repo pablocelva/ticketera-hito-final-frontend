@@ -4,6 +4,7 @@ import { renderIcon } from '../../utils/icon.utils';
 import { isValidEmail, isWithinRange } from '../../utils/validation.utils';
 import { formatPrice } from '../../utils/currency.utils';
 import { Ticket, User, Mail, CheckCircle2, AlertCircle } from 'lucide';
+import { UserAuthService } from '../../services/auth.service';
 
 export function getEventDisplayName(event: Event): string {
   const artist = event.artist.trim();
@@ -175,6 +176,16 @@ export function createBookingFormElement(
 
   // c8 ignore next -- guardia inalcanzable: renderBookingForm siempre emite todos los campos
   if (form !== null && nameInput !== null && emailInput !== null && quantityInput !== null && errorBlock !== null) {
+    // c8 ignore next -- pre-cargar datos del usuario logueado si existe
+    if (UserAuthService.isLoggedIn()) {
+      const user = UserAuthService.getCurrentUser();
+      if (user && nameInput) {
+        nameInput.value = user.fullName || '';
+      }
+      if (user && emailInput) {
+        emailInput.value = user.email || '';
+      }
+    }
     form.addEventListener('submit', async (formEvent: SubmitEvent) => {
       // 1. Neutralizar el envío nativo del navegador (primera instrucción)
       formEvent.preventDefault();

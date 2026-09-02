@@ -2,7 +2,7 @@ import { type Event, EventStatus } from '../models';
 import { type City, type CreateCityPayload, type UpdateCityPayload } from '../models';
 import { APP_CONFIG } from '../config/app.config';
 import { parseJsonResponse } from '../utils/http.utils';
-import { AdminAuthService } from './auth.service';
+import { AdminAuthService, AuthService } from './auth.service';
 
 function isEventRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -227,6 +227,31 @@ export class EventService {
   static async deleteCity(id: number): Promise<void> {
     await sendAdminRequest(`${APP_CONFIG.CITIES_ENDPOINT}/${id}`, 'DELETE');
   }
+
+  static async getMyTickets(): Promise<any[]> {
+    const token = AuthService.getToken();
+    if (!token) return [];
+
+    try {
+      const response = await fetch(
+        `${APP_CONFIG.BOOKINGS_ENDPOINT.replace('/orders', '/users/me/tickets')}`,
+        {
+          method: 'GET',
+          headers: {
+            ...AuthService.getAuthHeaders(),
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+
+      if (!response.ok) return [];
+
+      const data = await response.json();
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  }
 }
 
 export interface CityOption {
@@ -338,5 +363,5 @@ async function sendAdminRequest(
       buildAdminErrorMessage(response.status, serverMessage),
     );
   }
-  return response;
+return response;
 }

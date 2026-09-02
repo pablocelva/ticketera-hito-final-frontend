@@ -2,11 +2,215 @@ import { renderIcon } from '../utils/icon.utils';
 import { Lock, X } from 'lucide';
 import { APP_CONFIG } from '../config/app.config';
 
-const TOKEN_KEY = 'ticketera.admin.token';
+export interface User {
+  id: number;
+  email: string;
+  fullName: string;
+  role: string;
+  createdAt?: string;
+}
+
+export type AuthListener = (user: User | null) => void;
+
+const TOKEN_KEY_ADMIN = 'ticketera.admin.token';
+export const TOKEN_KEY_USER = 'ticketera.user.token';
+const TOKEN_KEY_UNIFIED = 'ticketera_jwt_token';
+const USER_KEY_UNIFIED = 'ticketera_user_info';
+
+export class AuthService {
+  private static listeners: Set<AuthListener> = new Set();
+
+  private static getStorage(): Storage {
+    try {
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        return window.sessionStorage;
+      }
+    } catch {
+      // fallback
+    }
+    return sessionStorage;
+  }
+
+  static getToken(): string | null {
+    const storage = this.getStorage();
+    return (
+      storage.getItem(TOKEN_KEY_UNIFIED) ||
+      storage.getItem(TOKEN_KEY_USER) ||
+      storage.getItem(TOKEN_KEY_ADMIN)
+    );
+  }
+
+  static getCurrentUser(): User | null {
+    const storage = this.getStorage();
+    const raw = storage.getItem(USER_KEY_UNIFIED) || storage.getItem('neonpulse_user_info');
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as User;
+    } catch {
+      return null;
+    }
+  }
+
+  static isAuthenticated(): boolean {
+    return Boolean(this.getToken());
+  }
+
+  static isAdmin(): boolean {
+    const user = this.getCurrentUser();
+    if (!user) return false;
+    const role = (user.role || '').toUpperCase();
+    return (
+      role === 'ROLE_ADMIN' ||
+      role === 'ADMIN' ||
+      user.email === 'admin@ticketera.com' ||
+      user.email === 'admin@mail.com'
+    );
+  }
+
+  static onAuthStateChange(listener: AuthListener): () => void {
+    this.listeners.add(listener);
+    try {
+      listener(this.getCurrentUser());
+    } catch (err) {
+      console.error('[AuthService] Error en auth listener inicial:', err);
+    }
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private static notifyListeners(user: User | null): void {
+    this.listeners.forEach((listener) => {
+      try {
+        listener(user);
+      } catch (err) {
+        console.error('[AuthService] Error en auth listener:', err);
+      }
+    });
+  }
+
+  static async login(email: string, password: string): Promise<User> {
+    const cleanEmail = email.trim();
+    if (cleanEmail === '' || password === '') {
+      throw new Error('Email y contraseña son obligatorios');
+    }
+
+    const response = await fetch(APP_CONFIG.LOGIN_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail, password }),
+    });
+
+    if (!response.ok) {
+      throw new Error('Credenciales inválidas');
+    }
+
+    const data: unknown = await response.json();
+    if (typeof data !== 'object' || data === null) {
+      throw new Error('Respuesta inválida del servidor');
+    }
+
+    const token = (data as Record<string, unknown>).token;
+    if (typeof token !== 'string' || token.trim() === '') {
+      throw new Error('No se recibió token de autenticación');
+    }
+
+    const user: User = {
+      id: Number((data as Record<string, unknown>).id || 0),
+      email: String((data as Record<string, unknown>).email || cleanEmail),
+      fullName: String((data as Record<string, unknown>).fullName || cleanEmail.split('@')[0]),
+      role: String((data as Record<string, unknown>).role || 'ROLE_USER'),
+    };
+
+    const storage = this.getStorage();
+    storage.setItem(TOKEN_KEY_UNIFIED, token);
+    storage.setItem(TOKEN_KEY_USER, token);
+    if (user.role.includes('ADMIN') || user.email.includes('admin')) {
+      storage.setItem(TOKEN_KEY_ADMIN, token);
+    }
+    storage.setItem(USER_KEY_UNIFIED, JSON.stringify(user));
+    storage.setItem('neonpulse_user_info', JSON.stringify(user));
+
+    this.notifyListeners(user);
+    return user;
+  }
+
+  static async register(email: string, password: string, fullName: string): Promise<User> {
+    const cleanEmail = email.trim();
+    const cleanName = fullName.trim();
+    if (cleanEmail === '' || password === '' || cleanName === '') {
+      throw new Error('Todos los campos son obligatorios');
+    }
+
+    const endpoint = APP_CONFIG.LOGIN_ENDPOINT.replace('/login', '/register');
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail, password, fullName: cleanName }),
+    });
+
+    if (!response.ok) {
+      throw new Error('Error al registrar usuario');
+    }
+
+    const data: unknown = await response.json();
+    if (typeof data !== 'object' || data === null) {
+      throw new Error('Respuesta inválida del servidor');
+    }
+
+    const token = (data as Record<string, unknown>).token;
+    if (typeof token !== 'string' || token.trim() === '') {
+      throw new Error('No se recibió token de autenticación');
+    }
+
+    const user: User = {
+      id: Number((data as Record<string, unknown>).id || 0),
+      email: String((data as Record<string, unknown>).email || cleanEmail),
+      fullName: String((data as Record<string, unknown>).fullName || cleanName),
+      role: String((data as Record<string, unknown>).role || 'ROLE_USER'),
+    };
+
+    const storage = this.getStorage();
+    storage.setItem(TOKEN_KEY_UNIFIED, token);
+    storage.setItem(TOKEN_KEY_USER, token);
+    storage.setItem(USER_KEY_UNIFIED, JSON.stringify(user));
+    storage.setItem('neonpulse_user_info', JSON.stringify(user));
+
+    this.notifyListeners(user);
+    return user;
+  }
+
+  static logout(): void {
+    const storage = this.getStorage();
+    storage.removeItem(TOKEN_KEY_UNIFIED);
+    storage.removeItem(TOKEN_KEY_USER);
+    storage.removeItem(TOKEN_KEY_ADMIN);
+    storage.removeItem(USER_KEY_UNIFIED);
+    storage.removeItem('neonpulse_user_info');
+    this.notifyListeners(null);
+  }
+
+  static getAuthHeaders(): Record<string, string> {
+    const token = this.getToken();
+    if (!token) return {};
+    return { Authorization: `Bearer ${token}` };
+  }
+
+  static async fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
+    const headers = new Headers(options.headers || {});
+    const authHeaders = this.getAuthHeaders();
+    Object.entries(authHeaders).forEach(([k, v]) => headers.set(k, v));
+    return fetch(url, { ...options, headers });
+  }
+}
+
+// ----------------------------------------------------------------------
+// Clases y métodos de compatibilidad con versiones previas y tests
+// ----------------------------------------------------------------------
 
 export class AdminAuthService {
   static isLoggedIn(): boolean {
-    return sessionStorage.getItem(TOKEN_KEY) !== null;
+    return sessionStorage.getItem(TOKEN_KEY_ADMIN) !== null;
   }
 
   static async login(email: string, password: string): Promise<boolean> {
@@ -30,7 +234,15 @@ export class AdminAuthService {
       if (typeof token !== 'string' || token.trim() === '') {
         return false;
       }
-      sessionStorage.setItem(TOKEN_KEY, token);
+      sessionStorage.setItem(TOKEN_KEY_ADMIN, token);
+      const user: User = {
+        id: Number((data as Record<string, unknown>).id || 1),
+        email: String((data as Record<string, unknown>).email || email.trim()),
+        fullName: String((data as Record<string, unknown>).fullName || 'Administrador'),
+        role: String((data as Record<string, unknown>).role || 'ROLE_ADMIN'),
+      };
+      sessionStorage.setItem(USER_KEY_UNIFIED, JSON.stringify(user));
+      sessionStorage.setItem('neonpulse_user_info', JSON.stringify(user));
       return true;
     } catch {
       return false;
@@ -38,15 +250,15 @@ export class AdminAuthService {
   }
 
   static logout(): void {
-    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY_ADMIN);
   }
 
   static getToken(): string | null {
-    return sessionStorage.getItem(TOKEN_KEY);
+    return sessionStorage.getItem(TOKEN_KEY_ADMIN);
   }
 
   static getAuthHeaders(): Record<string, string> {
-    const token = sessionStorage.getItem(TOKEN_KEY);
+    const token = sessionStorage.getItem(TOKEN_KEY_ADMIN);
     if (token === null) {
       return {};
     }
@@ -54,8 +266,55 @@ export class AdminAuthService {
   }
 }
 
+export class UserAuthService {
+  private static _listeners: ((user: User | null) => void)[] = [];
+
+  static isLoggedIn(): boolean {
+    return AuthService.isAuthenticated();
+  }
+
+  static async login(email: string, password: string): Promise<boolean> {
+    try {
+      await AuthService.login(email, password);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  static async register(email: string, password: string, fullName: string): Promise<boolean> {
+    try {
+      await AuthService.register(email, password, fullName);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  static logout(): void {
+    AuthService.logout();
+    UserAuthService._listeners.forEach((l) => l(null));
+  }
+
+  static getToken(): string | null {
+    return AuthService.getToken();
+  }
+
+  static getAuthHeaders(): Record<string, string> {
+    return AuthService.getAuthHeaders();
+  }
+
+  static onAuthStateChange(listener: (user: User | null) => void): () => void {
+    return AuthService.onAuthStateChange(listener);
+  }
+
+  static getCurrentUser(): User | null {
+    return AuthService.getCurrentUser();
+  }
+}
+
 export interface AdminLoginCallbacks {
-  onLogin: (email: string, password: string) => void | Promise<void>;
+  onLogin: (email: string, password: string) => Promise<boolean>;
   onCancel: () => void;
 }
 
@@ -132,7 +391,6 @@ export function createAdminLoginModal(callbacks: AdminLoginCallbacks): HTMLEleme
   const container = document.createElement('div');
   container.innerHTML = buildAdminLoginHtml().trim();
   const overlay = container.firstElementChild as HTMLElement | null;
-  // c8 ignore next 2 -- buildAdminLoginHtml siempre genera el overlay
   if (!overlay) {
     throw new Error('No se pudo crear el modal de acceso administrador.');
   }
@@ -144,7 +402,6 @@ export function createAdminLoginModal(callbacks: AdminLoginCallbacks): HTMLEleme
   const cancelButton = overlay.querySelector('#btn-cancelar-login') as HTMLButtonElement | null;
   const submitButton = overlay.querySelector('#btn-acceder') as HTMLButtonElement | null;
 
-  // c8 ignore next -- el template siempre emite todos los controles
   if (form !== null && usuario !== null && password !== null && errorBlock !== null && cancelButton !== null) {
     form.addEventListener('submit', (submitEvent) => {
       submitEvent.preventDefault();
@@ -156,7 +413,7 @@ export function createAdminLoginModal(callbacks: AdminLoginCallbacks): HTMLEleme
         return;
       }
       void Promise.resolve(callbacks.onLogin(email, passwordValue)).then((ok) => {
-        if (ok === false && errorBlock !== null) {
+        if (!ok && errorBlock !== null) {
           errorBlock.textContent = 'Las credenciales no son válidas. Inténtalo de nuevo.';
           errorBlock.classList.remove('hidden');
         }
@@ -192,7 +449,6 @@ export function promptAdminLogin(): Promise<boolean> {
     });
     document.body.appendChild(overlay);
     const focusTarget = overlay.querySelector('#admin-usuario') as HTMLInputElement | null;
-    // c8 ignore next -- el modal siempre incluye el campo de email
     focusTarget?.focus();
   });
 }
