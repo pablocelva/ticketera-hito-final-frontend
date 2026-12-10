@@ -52,21 +52,37 @@ describe('EventService', () => {
     expect(events[0].cityName).toBe('Santiago');
     expect(events[0].status).toBe(EventStatus.ON_SALE);
     expect(service.getFeaturedEvent(events)?.id).toBe(10);
+    expect(service.getFeaturedEvent([])).toBeNull();
   });
 
-  it('maps admin HTTP 409 errors to AdminRequestError', async () => {
-    const promise = firstValueFrom(service.deleteEvent(10));
-    const req = httpMock.expectOne(`${APP_CONFIG.EVENTS_ENDPOINT}/10`);
-    expect(req.request.method).toBe('DELETE');
-    req.flush({ message: 'Conflict' }, { status: 409, statusText: 'Conflict' });
-
-    await expect(promise).rejects.toThrow(AdminRequestError);
+  it('maps admin HTTP errors (400, 401, 404, 409, 422, 500) to AdminRequestError', async () => {
+    for (const status of [400, 401, 404, 409, 422, 500]) {
+      const promise = firstValueFrom(service.deleteEvent(10));
+      httpMock
+        .expectOne(`${APP_CONFIG.EVENTS_ENDPOINT}/10`)
+        .flush({ message: 'Err' }, { status, statusText: 'Err' });
+      await expect(promise).rejects.toThrow(AdminRequestError);
+    }
   });
 
-  it('loads cities and returns empty array on getMyTickets error', async () => {
+  it('supports city CRUD and returns empty array on getMyTickets error', async () => {
     const citiesPromise = firstValueFrom(service.getAllCities());
     httpMock.expectOne(APP_CONFIG.CITIES_ENDPOINT).flush([{ id: 1, code: 'SCL', name: 'Santiago' }]);
     expect(await citiesPromise).toEqual([{ id: 1, code: 'SCL', name: 'Santiago' }]);
+
+    const createP = firstValueFrom(service.createCity({ code: 'VAL', name: 'Valpo' }));
+    httpMock.expectOne(APP_CONFIG.CITIES_ENDPOINT).flush({ id: 2, code: 'VAL', name: 'Valpo' });
+    expect((await createP).code).toBe('VAL');
+
+    const updateP = firstValueFrom(service.updateCity(2, { name: 'Valparaíso' }));
+    httpMock
+      .expectOne(`${APP_CONFIG.CITIES_ENDPOINT}/2`)
+      .flush({ id: 2, code: 'VAL', name: 'Valparaíso' });
+    expect((await updateP).name).toBe('Valparaíso');
+
+    const delP = firstValueFrom(service.deleteCity(2));
+    httpMock.expectOne(`${APP_CONFIG.CITIES_ENDPOINT}/2`).flush(null);
+    await delP;
 
     const ticketsPromise = firstValueFrom(service.getMyTickets());
     httpMock

@@ -21,7 +21,7 @@ describe('EventBoardComponent', () => {
     httpMock.verify();
   });
 
-  it('loads and renders events from the API', () => {
+  it('loads, renders, filters, and resets events from the API', () => {
     const fixture = TestBed.createComponent(EventBoardComponent);
     fixture.detectChanges();
 
@@ -45,9 +45,21 @@ describe('EventBoardComponent', () => {
     ]);
 
     fixture.detectChanges();
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Noche de Jazz');
-    expect(text).toContain('1 Evento en cartelera');
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Noche de Jazz');
+    expect(el.textContent).toContain('1 Evento en cartelera');
+
+    // Filter with non-matching query -> empty state
+    const search = el.querySelector<HTMLInputElement>('#filter-query')!;
+    search.value = 'inexistente';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Sin resultados');
+
+    // Reset filters
+    el.querySelector<HTMLButtonElement>('[aria-label="Limpiar filtros"]')!.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Noche de Jazz');
   });
 
   it('shows error state when events request fails', () => {
