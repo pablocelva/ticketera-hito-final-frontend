@@ -47,7 +47,7 @@ describe('EventBoardComponent', () => {
     fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Noche de Jazz');
-    expect(text).toContain('1 fecha');
+    expect(text).toContain('1 Evento en cartelera');
   });
 
   it('shows error state when events request fails', () => {

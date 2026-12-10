@@ -15,13 +15,16 @@ export interface AuthResponse {
 }
 
 export interface UserTicket {
-  id: string;
-  eventId: number;
+  id: string | number;
+  code?: string;
+  eventId?: number;
+  band?: string;
   eventName?: string;
-  eventDate?: string;
-  venue?: string;
-  quantity: number;
-  totalPrice: number;
-  status: string;
+  customerName?: string;
+  unitPrice?: number;
+  quantity?: number;
+  totalPrice?: number;
+  purchaseDate?: string;
+  status?: string;
   createdAt?: string;
 }
