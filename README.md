@@ -1,59 +1,100 @@
-# TicketeraFrontend
+# Ticketera · Frontend (Angular 21 LTS)
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.32.
+![Angular](https://img.shields.io/badge/Angular-21.2_LTS-DD0031?style=for-the-badge&logo=angular&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-4.1-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)
+![pnpm](https://img.shields.io/badge/pnpm-11-F69220?style=for-the-badge&logo=pnpm&logoColor=white)
+![Zoneless](https://img.shields.io/badge/Change_Detection-Zoneless_%2B_Signals-8B5CF6?style=for-the-badge)
 
-## Development server
+Aplicación web SPA para **Ticketera**, boletería independiente que conecta artistas con su público. Migrada desde **Vanilla TypeScript + Vite (`v1.0.0-vanilla-ts`)** a **Angular 21 LTS** con arquitectura modular por *features*, **Standalone Components**, **Signals**, **Reactive Forms**, **Zoneless**, **Guards** e **Interceptors** funcionales.
 
-To start a local development server, run:
+---
 
+## Inicio Rápido
+
+### Prerrequisitos
+- **Node.js** `>= 22` (probado con `v24.x`)
+- **pnpm** `>= 10`
+- Backend Spring Boot corriendo en `http://localhost:8081` (el proxy `/api` está preconfigurado en `proxy.conf.json`).
+
+### Scripts principales
 ```bash
-ng serve
+# Instalar dependencias
+pnpm install
+
+# Levantar servidor de desarrollo (http://localhost:4200 con proxy a :8081)
+pnpm start
+
+# Compilar build de producción (dist/ticketera-frontend)
+pnpm build
+
+# Ejecutar tests unitarios e integración (Vitest)
+pnpm test
+
+# Ejecutar tests en modo watch
+pnpm run test:watch
+
+# Ejecutar tests con reporte de cobertura (v8)
+pnpm run coverage
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+---
 
-## Code scaffolding
+## Arquitectura
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+La aplicación sigue una arquitectura modular orientada a *features* con separación clara entre núcleo, utilidades compartidas y vistas con *lazy loading*:
 
-```bash
-ng generate component component-name
+```text
+src/app/
+├── core/                 # Capa singleton y contratos de dominio
+│   ├── config/           # Endpoints REST y configuración regional (CLP)
+│   ├── guards/           # authGuard y adminGuard (funcionales)
+│   ├── interceptors/     # authInterceptor (Bearer JWT automático)
+│   ├── models/           # Event, Booking, City, User, UserTicket
+│   └── services/         # AuthService (Signals), EventService, BookingService
+├── shared/               # Piezas reutilizables sin acoplamiento a features
+│   ├── components/       # Footer, AuthModal, LoadingSkeleton, StateView
+│   ├── pipes/            # clpPrice, eventDate
+│   └── utils/            # currency, date, event-filter, validation
+└── features/             # Vistas cargadas bajo demanda (lazy loading)
+    ├── events/           # Cartelera pública, banner, filtros, cards y reservas
+    ├── profile/          # Vista "Mis Entradas" (protegida por authGuard)
+    └── admin/            # Panel admin de eventos y ciudades (protegido por adminGuard)
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+> Ver detalles técnicos y decisiones de diseño en [docs/architecture.md](./docs/architecture.md).
 
-```bash
-ng generate --help
-```
+---
 
-## Building
+## Estrategias de Desarrollo y Calidad
 
-To build the project run:
+- **Angular moderno:** Standalone Components (sin `NgModules`), inyección con `inject()`, `input()` / `output()` basados en signals, control flow nativo (`@if`, `@for` con `track`) y `ChangeDetectionStrategy.OnPush` en modo **Zoneless**.
+- **Rendimiento:** *Lazy loading* por ruta (`/`, `/profile`, `/admin`), `fetchpriority="high"` en el banner destacado (LCP) y `loading="lazy"` en las tarjetas de eventos.
+- **Accesibilidad (a11y):** Landmarks semánticos (`<header>`, `<nav>`, `<main>`, `<footer>`), formularios con `<label>` explícitos, `role="dialog"` con cierre por `Escape` en modales, y regiones `aria-live="polite"` para estados de carga y errores.
+- **Evolución documentada:** La entrega original del curso en Vanilla TS + Vite se conserva íntegra en la rama `v1-vanilla-ts` y el tag `v1.0.0-vanilla-ts`.
 
-```bash
-ng build
-```
+> Ver comparativa y decisiones de migración en [docs/migration-v1-to-v2.md](./docs/migration-v1-to-v2.md).
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+---
 
-## Running unit tests
+## Testing
 
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+La suite usa **Vitest** integrado con `@angular/build:unit-test`, `TestBed` y `HttpTestingController`:
 
-```bash
-ng test
-```
+- **Unitarios:** Utilidades puras (`currency`, `date`, `event-filter`, `validation`), pipes (`clpPrice`, `eventDate`) y configuración.
+- **Servicios e infraestructura:** `AuthService`, `EventService`, `BookingService`, `authInterceptor`, `authGuard` y `adminGuard`.
+- **Integración de componentes:** `App`, `EventBoardComponent`, `BookingFormComponent` y `AdminBoardComponent`.
+- **Cobertura:** Reporte nativo con `@vitest/coverage-v8` vía `pnpm run coverage`.
 
-## Running end-to-end tests
+> Ver estrategia completa y roadmap E2E en [docs/testing.md](./docs/testing.md).
 
-For end-to-end (e2e) testing, run:
+---
 
-```bash
-ng e2e
-```
+## Documentación Detallada
 
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+| Guía | Contenido |
+| :--- | :--- |
+| [docs/architecture.md](./docs/architecture.md) | Estructura de carpetas, flujo de estado con Signals, routing y seguridad |
+| [docs/testing.md](./docs/testing.md) | Pirámide de tests, comandos, coverage y roadmap de pruebas E2E |
+| [docs/migration-v1-to-v2.md](./docs/migration-v1-to-v2.md) | Evolución desde `v1.0.0-vanilla-ts` a Angular 21 LTS |
