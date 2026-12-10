@@ -1,0 +1,65 @@
+<div id="app">
+  <header class="animate-fade-up flex flex-col md:flex-row md:items-center justify-between pb-4 mb-5 border-b border-zinc-800 gap-4">
+    <a routerLink="/" class="cursor-pointer group block text-left no-underline" title="Ir al inicio">
+      <div class="inline-flex items-center gap-2 px-2.5 py-0.5 mb-1.5 rounded bg-violet-950/80 border border-violet-800 text-violet-400 text-[11px] font-black uppercase tracking-widest">
+        <span>⚡ BOLETERÍA INDEPENDIENTE</span>
+      </div>
+      <h1 class="text-3xl md:text-5xl font-black uppercase tracking-tighter text-white leading-none group-hover:text-violet-400 transition-colors">
+        TICKET<span class="text-violet-500 group-hover:text-white transition-colors">ERA</span>
+      </h1>
+      <p class="text-zinc-400 text-xs md:text-sm font-medium tracking-wide mt-1">
+        Entradas directas del artista, sin intermediarios.
+      </p>
+    </a>
+
+    <nav aria-label="Navegación principal" class="flex flex-wrap items-center gap-2.5">
+      @if (auth.isAuthenticated()) {
+        <a
+          routerLink="/profile"
+          routerLinkActive="border-violet-500 text-violet-300 bg-violet-950/50"
+          class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-bold text-zinc-200 transition-colors"
+        >
+          <lucide-icon [img]="TicketIcon" class="w-4 h-4 text-violet-400" aria-hidden="true" />
+          <span>Mis Entradas</span>
+        </a>
+
+        @if (auth.isAdmin()) {
+          <a
+            routerLink="/admin"
+            routerLinkActive="border-fuchsia-500 text-fuchsia-300 bg-fuchsia-950/40"
+            class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-bold text-zinc-200 transition-colors"
+          >
+            <lucide-icon [img]="ShieldIcon" class="w-4 h-4 text-fuchsia-400" aria-hidden="true" />
+            <span>Panel Admin</span>
+          </a>
+        }
+
+        <button
+          type="button"
+          (click)="logout()"
+          class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900 hover:bg-red-950/60 border border-zinc-800 hover:border-red-800/80 text-xs font-bold text-zinc-300 hover:text-red-300 transition-colors cursor-pointer"
+        >
+          <lucide-icon [img]="LogOutIcon" class="w-4 h-4" aria-hidden="true" />
+          <span>Salir</span>
+        </button>
+      } @else {
+        <button
+          type="button"
+          (click)="openAuthModal()"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-black uppercase tracking-wider border border-violet-500 shadow-[0_0_15px_rgba(139,92,246,0.25)] transition-all cursor-pointer"
+        >
+          <lucide-icon [img]="LogInIcon" class="w-4 h-4" aria-hidden="true" />
+          <span>Ingresar</span>
+        </button>
+      }
+    </nav>
+  </header>
+
+  <main id="app-main-content">
+    <router-outlet />
+  </main>
+
+  <app-footer />
+
+  <app-auth-modal [open]="authModalOpen()" (closed)="closeAuthModal()" />
+</div>
