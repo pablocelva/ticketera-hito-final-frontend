@@ -16,7 +16,15 @@ Aplicación web SPA para **Ticketera**, boletería independiente que conecta art
 ### Prerrequisitos
 - **Node.js** `>= 22` (probado con `v24.x`)
 - **pnpm** `>= 10`
-- Backend Spring Boot corriendo en `http://localhost:8081` (el proxy `/api` está preconfigurado en `proxy.conf.json`).
+- **Backend Spring Boot:** [ticketera-hito-final-backend](https://github.com/pablocelva/ticketera-hito-final-backend) corriendo en `http://localhost:8081`.
+
+### Integración Fullstack (Backend + Frontend)
+1. Clona y levanta el backend siguiendo las instrucciones de [ticketera-hito-final-backend](https://github.com/pablocelva/ticketera-hito-final-backend) (`docker compose up -d db` y `./mvnw spring-boot:run`).
+2. En el `.env` del backend, asegúrate de permitir el origen de Angular:
+   ```env
+   CORS_ALLOWED_ORIGINS=http://localhost:4200,http://localhost:5173
+   ```
+3. Levanta este frontend con `pnpm start` (`http://localhost:4200`). El archivo `proxy.conf.json` redirige automáticamente todas las peticiones `/api/**` hacia `http://localhost:8081`.
 
 ### Scripts principales
 ```bash
