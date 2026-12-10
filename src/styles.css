@@ -1,0 +1,47 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --color-stage-black: #0a0a0f;
+  --color-stage-panel: #12121a;
+  --color-neon-violet: #8b5cf6;
+  --color-neon-fuchsia: #d946ef;
+}
+
+html {
+  /* Fondo estilo escenario con reflectores: cubre todo el viewport */
+  background-color: #0a0a0f;
+  background-image:
+    radial-gradient(circle at 15% 0%, rgba(139, 92, 246, 0.18) 0%, transparent 40%),
+    radial-gradient(circle at 100% 20%, rgba(217, 70, 239, 0.12) 0%, transparent 40%);
+  background-attachment: fixed;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: transparent;
+  color: #f4f4f5;
+  min-height: 100vh;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up {
+    animation: none;
+  }
+}
