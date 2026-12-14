@@ -3,6 +3,7 @@ export const APP_CONFIG = {
   BOOKINGS_ENDPOINT: '/api/v1/orders',
   CITIES_ENDPOINT: '/api/v1/cities',
   LOGIN_ENDPOINT: '/api/v1/auth/login',
+  PAYMENTS_ENDPOINT: '/api/v1/payments',
   SIMULATED_NETWORK_DELAY_MS: 0,
   CURRENCY_LOCALE: 'es-CL',
   CURRENCY_CODE: 'CLP',

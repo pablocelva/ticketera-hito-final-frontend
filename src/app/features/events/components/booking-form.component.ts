@@ -9,10 +9,11 @@ import {
   signal,
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { AlertCircle, CheckCircle2, LucideAngularModule, Mail, Ticket, User } from 'lucide-angular';
+import { AlertCircle, CheckCircle2, CreditCard, LucideAngularModule, Mail, Ticket, User } from 'lucide-angular';
 import { type Booking, type Event } from '../../../core/models';
 import { BookingService } from '../../../core/services/booking.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { PaymentService } from '../../../core/services/payment.service';
 import { PricePipe } from '../../../shared/pipes/price.pipe';
 
 @Component({
@@ -143,19 +144,31 @@ import { PricePipe } from '../../../shared/pipes/price.pipe';
             </div>
           }
 
-          <button
-            type="submit"
-            [disabled]="submitting()"
-            class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-black text-xs md:text-sm uppercase tracking-wider border border-violet-500 shadow-[0_0_15px_rgba(139,92,246,0.3)] transition-all duration-150 cursor-pointer"
-          >
-            @if (submitting()) {
-              <span class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
-              <span>Procesando reserva...</span>
-            } @else {
-              <lucide-icon [img]="TicketIcon" class="w-4 h-4" aria-hidden="true" />
-              <span>Reservar</span>
-            }
-          </button>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="submit"
+              [disabled]="submitting()"
+              class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-black text-xs md:text-sm uppercase tracking-wider border border-violet-500 shadow-[0_0_15px_rgba(139,92,246,0.3)] transition-all duration-150 cursor-pointer"
+            >
+              @if (submitting()) {
+                <span class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+                <span>Procesando...</span>
+              } @else {
+                <lucide-icon [img]="TicketIcon" class="w-4 h-4" aria-hidden="true" />
+                <span>Reservar</span>
+              }
+            </button>
+
+            <button
+              type="button"
+              [disabled]="submitting()"
+              (click)="onPayWithWebpay()"
+              class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-xs md:text-sm uppercase tracking-wider border border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.25)] transition-all duration-150 cursor-pointer"
+            >
+              <lucide-icon [img]="CardIcon" class="w-4 h-4" aria-hidden="true" />
+              <span>Pagar con Webpay</span>
+            </button>
+          </div>
         </form>
       }
     </section>
@@ -165,6 +178,7 @@ export class BookingFormComponent {
   private readonly fb = inject(FormBuilder);
   private readonly bookingService = inject(BookingService);
   private readonly authService = inject(AuthService);
+  private readonly paymentService = inject(PaymentService);
 
   readonly event = input<Event | null>(null);
   readonly booked = output<Booking>();
@@ -178,6 +192,7 @@ export class BookingFormComponent {
   protected readonly MailIcon = Mail;
   protected readonly CheckIcon = CheckCircle2;
   protected readonly AlertIcon = AlertCircle;
+  protected readonly CardIcon = CreditCard;
 
   protected readonly form = this.fb.nonNullable.group({
     customerName: ['', [Validators.required]],
@@ -256,6 +271,45 @@ export class BookingFormComponent {
           this.errorMessage.set(
             err instanceof Error ? err.message : 'No fue posible completar la reserva.',
           );
+        },
+      });
+  }
+
+  protected onPayWithWebpay(): void {
+    const ev = this.event();
+    if (!ev) {
+      this.errorMessage.set('Selecciona un evento para pagar.');
+      return;
+    }
+
+    const { customerName, customerEmail, quantity } = this.form.getRawValue();
+    if (customerName.trim() === '' || customerEmail.trim() === '' || this.form.controls.customerEmail.invalid) {
+      this.errorMessage.set('Completa tu nombre y correo electrónico válidos.');
+      return;
+    }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
+      this.errorMessage.set('La cantidad de entradas debe ser entre 1 y 10.');
+      return;
+    }
+
+    this.submitting.set(true);
+    this.errorMessage.set(null);
+
+    this.paymentService
+      .initPayment({
+        eventId: ev.id,
+        customerName: customerName.trim(),
+        customerEmail: customerEmail.trim(),
+        quantity,
+        returnUrl: `${window.location.origin}/payment/return`,
+      })
+      .subscribe({
+        next: (res) => {
+          this.paymentService.redirectToWebpay(res.redirectUrl, res.token);
+        },
+        error: () => {
+          this.submitting.set(false);
+          this.errorMessage.set('No se pudo iniciar el pago con Webpay. Inténtalo nuevamente.');
         },
       });
   }

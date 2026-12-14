@@ -20,6 +20,11 @@ export const routes: Routes = [
       import('./features/admin/admin-board.component').then((m) => m.AdminBoardComponent),
   },
   {
+    path: 'payment/return',
+    loadComponent: () =>
+      import('./features/payment/payment-return.component').then((m) => m.PaymentReturnComponent),
+  },
+  {
     path: '**',
     redirectTo: '',
   },

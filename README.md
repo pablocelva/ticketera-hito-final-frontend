@@ -1,4 +1,4 @@
-# Ticketera · Frontend (Angular 21 LTS)
+# Ticketera · Plataforma Web (Angular 21 LTS)
 
 ![Angular](https://img.shields.io/badge/Angular-21.2_LTS-DD0031?style=for-the-badge&logo=angular&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
@@ -7,7 +7,7 @@
 ![pnpm](https://img.shields.io/badge/pnpm-11-F69220?style=for-the-badge&logo=pnpm&logoColor=white)
 ![Zoneless](https://img.shields.io/badge/Change_Detection-Zoneless_%2B_Signals-8B5CF6?style=for-the-badge)
 
-Aplicación web SPA para **Ticketera**, boletería independiente que conecta artistas con su público. Migrada desde **Vanilla TypeScript + Vite (`v1.0.0-vanilla-ts`)** a **Angular 21 LTS** con arquitectura modular por *features*, **Standalone Components**, **Signals**, **Reactive Forms**, **Zoneless**, **Guards** e **Interceptors** funcionales.
+Aplicación web SPA para **Ticketera**, plataforma de venta de entradas para eventos musicales independientes. Nacida a partir de un proyecto académico en Vanilla TypeScript (`v1.0.0-vanilla-ts`) y evolucionada como producto de portafolio a **Angular 21 LTS**, aplica arquitectura modular por *features*, **Standalone Components**, **Signals**, **Reactive Forms**, **Zoneless**, **Guards** e **Interceptors** funcionales, pasarela **Webpay Plus** y **~90% de cobertura** (56 tests en Vitest).
 
 ---
 
@@ -106,3 +106,4 @@ La suite usa **Vitest** integrado con `@angular/build:unit-test`, `TestBed` y `H
 | [docs/architecture.md](./docs/architecture.md) | Estructura de carpetas, flujo de estado con Signals, routing y seguridad |
 | [docs/testing.md](./docs/testing.md) | Pirámide de tests, comandos, coverage y roadmap de pruebas E2E |
 | [docs/migration-v1-to-v2.md](./docs/migration-v1-to-v2.md) | Evolución desde `v1.0.0-vanilla-ts` a Angular 21 LTS |
+| [docs/webpay.md](./docs/webpay.md) | Pasarela de pagos Webpay Plus: flujo en Angular, contratos REST y tarjetas de prueba Sandbox |
