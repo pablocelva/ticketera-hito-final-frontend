@@ -107,3 +107,4 @@ La suite usa **Vitest** integrado con `@angular/build:unit-test`, `TestBed` y `H
 | [docs/testing.md](./docs/testing.md) | Pirámide de tests, comandos, coverage y roadmap de pruebas E2E |
 | [docs/migration-v1-to-v2.md](./docs/migration-v1-to-v2.md) | Evolución desde `v1.0.0-vanilla-ts` a Angular 21 LTS |
 | [docs/webpay.md](./docs/webpay.md) | Pasarela de pagos Webpay Plus: flujo en Angular, contratos REST y tarjetas de prueba Sandbox |
+| [docs/auth-and-security.md](./docs/auth-and-security.md) | Seguridad: Access Token en memoria, Silent Refresh (`HttpOnly`), Google OIDC y roadmap BFF |

@@ -12,7 +12,6 @@ describe('authInterceptor', () => {
   let authService: AuthService;
 
   beforeEach(() => {
-    sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([authInterceptor])),
@@ -26,26 +25,33 @@ describe('authInterceptor', () => {
 
   afterEach(() => {
     httpMock.verify();
-    sessionStorage.clear();
   });
 
-  it('attaches Bearer token to protected /api requests when authenticated', async () => {
-    const loginPromise = firstValueFrom(authService.login('user@test.com', '1234'));
-    httpMock.expectOne('/api/v1/auth/login').flush({ token: 'my-jwt' });
-    await loginPromise;
+  it('attaches Bearer token and silently refreshes on 401', async () => {
+    const loginP = firstValueFrom(authService.login('user@test.com', '1234'));
+    httpMock.expectOne('/api/v1/auth/login').flush({ token: 'expired-jwt' });
+    await loginP;
 
-    const reqPromise = firstValueFrom(http.get('/api/v1/events'));
-    const req = httpMock.expectOne('/api/v1/events');
-    expect(req.request.headers.get('Authorization')).toBe('Bearer my-jwt');
-    req.flush([]);
-    await reqPromise;
+    const reqP = firstValueFrom(http.get('/api/v1/users/me/tickets'));
+    const firstReq = httpMock.expectOne('/api/v1/users/me/tickets');
+    expect(firstReq.request.headers.get('Authorization')).toBe('Bearer expired-jwt');
+    firstReq.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+
+    const refreshReq = httpMock.expectOne('/api/v1/auth/refresh');
+    refreshReq.flush({ token: 'fresh-jwt', id: 1, email: 'user@test.com', fullName: 'U', role: 'ROLE_USER' });
+
+    const retryReq = httpMock.expectOne('/api/v1/users/me/tickets');
+    expect(retryReq.request.headers.get('Authorization')).toBe('Bearer fresh-jwt');
+    retryReq.flush([]);
+
+    expect(await reqP).toEqual([]);
   });
 
-  it('does not attach Authorization header to /api/v1/auth/ endpoints or without token', async () => {
-    const reqPromise = firstValueFrom(http.get('/api/v1/events'));
+  it('does not attach Authorization header without token', async () => {
+    const reqP = firstValueFrom(http.get('/api/v1/events'));
     const req = httpMock.expectOne('/api/v1/events');
     expect(req.request.headers.has('Authorization')).toBe(false);
     req.flush([]);
-    await reqPromise;
+    await reqP;
   });
 });

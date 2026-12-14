@@ -75,6 +75,7 @@ describe('App', () => {
       b.textContent?.includes('Salir'),
     )!;
     logoutBtn.click();
+    httpMock.expectOne('/api/v1/auth/logout').flush(null);
     fixture.detectChanges();
 
     expect(authService.isAuthenticated()).toBe(false);

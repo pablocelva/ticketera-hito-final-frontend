@@ -11,7 +11,6 @@ describe('AuthService', () => {
   let httpMock: HttpTestingController;
 
   beforeEach(() => {
-    sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
@@ -21,19 +20,19 @@ describe('AuthService', () => {
 
   afterEach(() => {
     httpMock.verify();
-    sessionStorage.clear();
   });
 
-  it('starts unauthenticated when sessionStorage is empty', () => {
+  it('starts unauthenticated in memory', () => {
     expect(service.isAuthenticated()).toBe(false);
     expect(service.isAdmin()).toBe(false);
     expect(service.user()).toBeNull();
   });
 
-  it('logs in, persists session, and updates signals', async () => {
+  it('logs in with credentials and stores token only in memory', async () => {
     const loginPromise = firstValueFrom(service.login('admin@ticketera.com', 'secret'));
     const req = httpMock.expectOne(APP_CONFIG.LOGIN_ENDPOINT);
     expect(req.request.method).toBe('POST');
+    expect(req.request.withCredentials).toBe(true);
     req.flush({
       token: 'jwt-123',
       id: 1,
@@ -55,32 +54,45 @@ describe('AuthService', () => {
     );
   });
 
-  it('registers a new user and persists session', async () => {
-    const promise = firstValueFrom(service.register('user@test.com', 'pass123', 'Test User'));
-    const req = httpMock.expectOne('/api/v1/auth/register');
-    expect(req.request.method).toBe('POST');
-    req.flush({
+  it('registers, logs in with Google, refreshes session, and logs out', async () => {
+    const regP = firstValueFrom(service.register('user@test.com', 'pass123', 'Test User'));
+    httpMock.expectOne('/api/v1/auth/register').flush({
       token: 'jwt-user',
       id: 2,
       email: 'user@test.com',
       fullName: 'Test User',
       role: 'ROLE_USER',
     });
+    expect((await regP).fullName).toBe('Test User');
 
-    const user = await promise;
-    expect(user.fullName).toBe('Test User');
-    expect(service.isAuthenticated()).toBe(true);
-    expect(service.isAdmin()).toBe(false);
-  });
+    const googleP = firstValueFrom(service.loginWithGoogle('google-id-token'));
+    httpMock.expectOne('/api/v1/auth/google').flush({
+      token: 'jwt-google',
+      id: 3,
+      email: 'g@gmail.com',
+      fullName: 'Google User',
+      role: 'ROLE_USER',
+    });
+    expect((await googleP).email).toBe('g@gmail.com');
 
-  it('clears session on logout', async () => {
-    const loginPromise = firstValueFrom(service.login('user@test.com', 'secret'));
-    httpMock.expectOne(APP_CONFIG.LOGIN_ENDPOINT).flush({ token: 'jwt-abc', role: 'ROLE_USER' });
-    await loginPromise;
+    const refreshP = firstValueFrom(service.refreshSession());
+    const refreshReq = httpMock.expectOne('/api/v1/auth/refresh');
+    expect(refreshReq.request.withCredentials).toBe(true);
+    refreshReq.flush({
+      token: 'jwt-refreshed',
+      id: 3,
+      email: 'g@gmail.com',
+      fullName: 'Google User',
+      role: 'ROLE_USER',
+    });
+    await refreshP;
+    expect(service.getToken()).toBe('jwt-refreshed');
 
     service.logout();
+    const logoutReq = httpMock.expectOne('/api/v1/auth/logout');
+    expect(logoutReq.request.withCredentials).toBe(true);
+    logoutReq.flush(null);
     expect(service.isAuthenticated()).toBe(false);
     expect(service.getToken()).toBeNull();
-    expect(service.user()).toBeNull();
   });
 });

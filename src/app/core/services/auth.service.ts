@@ -1,17 +1,14 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { catchError, map, Observable, throwError } from 'rxjs';
+import { catchError, firstValueFrom, map, Observable, of, throwError } from 'rxjs';
 import { APP_CONFIG } from '../config/app.config';
 import type { AuthResponse, User } from '../models';
-
-const TOKEN_KEY = 'ticketera_jwt_token';
-const USER_KEY = 'ticketera_user_info';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
-  private readonly _token = signal<string | null>(this.readStorage(TOKEN_KEY));
-  private readonly _user = signal<User | null>(this.loadStoredUser());
+  private readonly _token = signal<string | null>(null);
+  private readonly _user = signal<User | null>(null);
 
   readonly user = this._user.asReadonly();
   readonly token = this._token.asReadonly();
@@ -39,9 +36,13 @@ export class AuthService {
     }
 
     return this.http
-      .post<AuthResponse>(APP_CONFIG.LOGIN_ENDPOINT, { email: cleanEmail, password })
+      .post<AuthResponse>(
+        APP_CONFIG.LOGIN_ENDPOINT,
+        { email: cleanEmail, password },
+        { withCredentials: true },
+      )
       .pipe(
-        map((data) => this.persistSession(data, cleanEmail)),
+        map((data) => this.setSession(data, cleanEmail)),
         catchError((err) => {
           if (err instanceof Error && err.message === 'No se recibió token de autenticación') {
             return throwError(() => err);
@@ -60,9 +61,13 @@ export class AuthService {
 
     const endpoint = APP_CONFIG.LOGIN_ENDPOINT.replace('/login', '/register');
     return this.http
-      .post<AuthResponse>(endpoint, { email: cleanEmail, password, fullName: cleanName })
+      .post<AuthResponse>(
+        endpoint,
+        { email: cleanEmail, password, fullName: cleanName },
+        { withCredentials: true },
+      )
       .pipe(
-        map((data) => this.persistSession(data, cleanEmail, cleanName)),
+        map((data) => this.setSession(data, cleanEmail, cleanName)),
         catchError((err) => {
           if (err instanceof Error && err.message === 'No se recibió token de autenticación') {
             return throwError(() => err);
@@ -72,18 +77,48 @@ export class AuthService {
       );
   }
 
+  loginWithGoogle(idToken: string): Observable<User> {
+    if (!idToken || idToken.trim() === '') {
+      return throwError(() => new Error('Token de Google inválido'));
+    }
+    const endpoint = APP_CONFIG.LOGIN_ENDPOINT.replace('/login', '/google');
+    return this.http
+      .post<AuthResponse>(endpoint, { idToken }, { withCredentials: true })
+      .pipe(
+        map((data) => this.setSession(data, data.email ?? '')),
+        catchError(() => throwError(() => new Error('No se pudo iniciar sesión con Google'))),
+      );
+  }
+
+  refreshSession(): Observable<User | null> {
+    const endpoint = APP_CONFIG.LOGIN_ENDPOINT.replace('/login', '/refresh');
+    return this.http.post<AuthResponse>(endpoint, {}, { withCredentials: true }).pipe(
+      map((data) => this.setSession(data, data.email ?? '')),
+      catchError(() => {
+        this.clearMemorySession();
+        return of(null);
+      }),
+    );
+  }
+
+  restoreSession(): Promise<void> {
+    return firstValueFrom(this.refreshSession()).then(() => undefined);
+  }
+
   logout(): void {
-    this.removeStorage(TOKEN_KEY);
-    this.removeStorage(USER_KEY);
+    const endpoint = APP_CONFIG.LOGIN_ENDPOINT.replace('/login', '/logout');
+    this.clearMemorySession();
+    this.http.post<void>(endpoint, {}, { withCredentials: true }).subscribe({
+      error: () => undefined,
+    });
+  }
+
+  private clearMemorySession(): void {
     this._token.set(null);
     this._user.set(null);
   }
 
-  private persistSession(
-    data: AuthResponse,
-    fallbackEmail: string,
-    fallbackName?: string,
-  ): User {
+  private setSession(data: AuthResponse, fallbackEmail: string, fallbackName?: string): User {
     if (!data || typeof data.token !== 'string' || data.token.trim() === '') {
       throw new Error('No se recibió token de autenticación');
     }
@@ -95,48 +130,8 @@ export class AuthService {
       role: String(data.role || 'ROLE_USER'),
     };
 
-    this.writeStorage(TOKEN_KEY, data.token);
-    this.writeStorage(USER_KEY, JSON.stringify(user));
     this._token.set(data.token);
     this._user.set(user);
     return user;
-  }
-
-  private loadStoredUser(): User | null {
-    const raw = this.readStorage(USER_KEY);
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw) as User;
-    } catch {
-      return null;
-    }
-  }
-
-  private readStorage(key: string): string | null {
-    try {
-      return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(key) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private writeStorage(key: string, value: string): void {
-    try {
-      if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.setItem(key, value);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }
-
-  private removeStorage(key: string): void {
-    try {
-      if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.removeItem(key);
-      }
-    } catch {
-      // ignore storage errors
-    }
   }
 }
