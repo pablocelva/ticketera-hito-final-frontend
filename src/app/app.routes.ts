@@ -9,6 +9,12 @@ export const routes: Routes = [
       import('./features/events/event-board.component').then((m) => m.EventBoardComponent),
   },
   {
+    path: 'events/:id',
+    title: 'Ticketera · Detalle del Evento',
+    loadComponent: () =>
+      import('./features/events/event-detail.component').then((m) => m.EventDetailComponent),
+  },
+  {
     path: 'checkout',
     title: 'Ticketera · Finalizar Compra',
     loadComponent: () =>
@@ -36,6 +42,8 @@ export const routes: Routes = [
   },
   {
     path: '**',
-    redirectTo: '',
+    title: 'Ticketera · Página no encontrada',
+    loadComponent: () =>
+      import('./shared/components/not-found/not-found.component').then((m) => m.NotFoundComponent),
   },
 ];

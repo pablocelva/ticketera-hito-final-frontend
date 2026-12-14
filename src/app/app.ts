@@ -6,6 +6,7 @@ import { CartService } from './core/services/cart.service';
 import { FooterComponent } from './shared/components/footer/footer.component';
 import { AuthModalComponent } from './shared/components/auth-modal/auth-modal.component';
 import { CartDrawerComponent } from './shared/components/cart-drawer/cart-drawer.component';
+import { ToastContainerComponent } from './shared/components/toast-container/toast-container.component';
 
 @Component({
   selector: 'app-root',
@@ -17,6 +18,7 @@ import { CartDrawerComponent } from './shared/components/cart-drawer/cart-drawer
     FooterComponent,
     AuthModalComponent,
     CartDrawerComponent,
+    ToastContainerComponent,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',

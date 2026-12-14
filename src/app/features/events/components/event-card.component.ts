@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Calendar, Clock, LucideAngularModule, MapPin, Ticket } from 'lucide-angular';
 import { EventStatus, type Event } from '../../../core/models';
 import { EVENT_STATUS_LABELS } from '../../../shared/utils/event-filter.utils';
@@ -7,7 +8,7 @@ import { EventDatePipe } from '../../../shared/pipes/event-date.pipe';
 
 @Component({
   selector: 'app-event-card',
-  imports: [LucideAngularModule, PricePipe, EventDatePipe],
+  imports: [RouterLink, LucideAngularModule, PricePipe, EventDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <article
@@ -34,7 +35,9 @@ import { EventDatePipe } from '../../../shared/pipes/event-date.pipe';
             {{ event().artist }}
           </p>
           <h3 class="text-base font-black uppercase tracking-tight text-white leading-snug">
-            {{ event().name }}
+            <a [routerLink]="['/events', event().id]" class="hover:text-violet-400 transition-colors">
+              {{ event().name }}
+            </a>
           </h3>
 
           <div class="space-y-1 text-xs text-zinc-400 pt-1">

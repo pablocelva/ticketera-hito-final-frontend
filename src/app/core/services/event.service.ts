@@ -173,6 +173,30 @@ export class EventService {
     );
   }
 
+  getEventById(id: number): Observable<Event> {
+    const event$ = this.http.get<unknown>(`${APP_CONFIG.EVENTS_ENDPOINT}/${id}`);
+    const cities$ = this.http.get<unknown[]>(APP_CONFIG.CITIES_ENDPOINT).pipe(
+      catchError(() => of([] as unknown[])),
+    );
+
+    return forkJoin([event$, cities$]).pipe(
+      map(([rawEvent, rawCities]) => {
+        const cityNames = new Map<number, string>();
+        if (Array.isArray(rawCities)) {
+          for (const item of rawCities) {
+            if (!isRecord(item)) continue;
+            const cid = Number(item['id']);
+            const name = asString(item['name'], '');
+            if (Number.isFinite(cid) && name !== '') {
+              cityNames.set(cid, name);
+            }
+          }
+        }
+        return parseEvent(rawEvent, cityNames);
+      }),
+    );
+  }
+
   createEvent(payload: CreateEventPayload): Observable<Event> {
     return this.http.post<unknown>(APP_CONFIG.EVENTS_ENDPOINT, payload).pipe(
       map((raw) => parseEvent(raw)),
