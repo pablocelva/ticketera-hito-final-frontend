@@ -12,6 +12,7 @@ import {
   PaymentService,
   type ConfirmPaymentResponse,
 } from '../../core/services/payment.service';
+import { CartService } from '../../core/services/cart.service';
 import { PricePipe } from '../../shared/pipes/price.pipe';
 
 @Component({
@@ -145,6 +146,7 @@ import { PricePipe } from '../../shared/pipes/price.pipe';
 export class PaymentReturnComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly paymentService = inject(PaymentService);
+  private readonly cartService = inject(CartService);
 
   protected readonly loading = signal(true);
   protected readonly result = signal<ConfirmPaymentResponse | null>(null);
@@ -165,6 +167,9 @@ export class PaymentReturnComponent implements OnInit {
       this.paymentService.confirmPayment(tokenWs).subscribe({
         next: (res) => {
           this.result.set(res);
+          if (res.status === 'AUTHORIZED') {
+            this.cartService.clear();
+          }
           this.loading.set(false);
         },
         error: () => {

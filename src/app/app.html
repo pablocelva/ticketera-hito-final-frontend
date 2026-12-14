@@ -13,6 +13,20 @@
     </a>
 
     <nav aria-label="Navegación principal" class="flex flex-wrap items-center gap-2.5">
+      <button
+        type="button"
+        (click)="cart.openDrawer()"
+        aria-label="Abrir carrito"
+        class="relative inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-bold text-zinc-200 transition-colors cursor-pointer"
+      >
+        <lucide-icon [img]="BagIcon" class="w-4 h-4 text-violet-400" aria-hidden="true" />
+        <span>Carrito</span>
+        @if (cart.totalItems() > 0) {
+          <span class="px-1.5 py-0.5 rounded-full bg-violet-600 text-white text-[10px] font-black leading-none">
+            {{ cart.totalItems() }}
+          </span>
+        }
+      </button>
       @if (auth.isAuthenticated()) {
         <a
           routerLink="/profile"
@@ -62,4 +76,5 @@
   <app-footer />
 
   <app-auth-modal [open]="authModalOpen()" (closed)="closeAuthModal()" />
+  <app-cart-drawer />
 </div>

@@ -7,7 +7,7 @@
 ![pnpm](https://img.shields.io/badge/pnpm-11-F69220?style=for-the-badge&logo=pnpm&logoColor=white)
 ![Zoneless](https://img.shields.io/badge/Change_Detection-Zoneless_%2B_Signals-8B5CF6?style=for-the-badge)
 
-Aplicación web SPA para **Ticketera**, plataforma de venta de entradas para eventos musicales independientes. Nacida a partir de un proyecto académico en Vanilla TypeScript (`v1.0.0-vanilla-ts`) y evolucionada como producto de portafolio a **Angular 21 LTS**, aplica arquitectura modular por *features*, **Standalone Components**, **Signals**, **Reactive Forms**, **Zoneless**, **Guards** e **Interceptors** funcionales, pasarela **Webpay Plus** y **~90% de cobertura** (56 tests en Vitest).
+Aplicación web SPA para **Ticketera**, plataforma de venta de entradas para eventos musicales independientes. Nacida a partir de un proyecto académico en Vanilla TypeScript (`v1.0.0-vanilla-ts`) y evolucionada como producto de portafolio a **Angular 21 LTS**, aplica arquitectura modular por *features*, **Standalone Components**, **Signals**, **Reactive Forms**, **Zoneless**, **Guards** e **Interceptors** funcionales, carrito lateral + `/checkout` con **Webpay Plus** y **~85% de cobertura** (58 tests en Vitest).
 
 ---
 
@@ -66,7 +66,9 @@ src/app/
 │   ├── pipes/            # clpPrice, eventDate
 │   └── utils/            # currency, date, event-filter, validation
 └── features/             # Vistas cargadas bajo demanda (lazy loading)
-    ├── events/           # Cartelera pública, banner, filtros, cards y reservas
+    ├── events/           # Cartelera pública, banner, filtros y cards
+    ├── checkout/         # Checkout dedicado con pago obligatorio vía Webpay Plus
+    ├── payment/          # Retorno y confirmación de Webpay (/payment/return)
     ├── profile/          # Vista "Mis Entradas" (protegida por authGuard)
     └── admin/            # Panel admin de eventos y ciudades (protegido por adminGuard)
 ```
