@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
-import { ArrowLeft, Edit, LucideAngularModule, Plus, Shield, Trash2 } from 'lucide-angular';
-import type { City, Event } from '../../core/models';
+import { ArrowLeft, Edit, LucideAngularModule, Plus, Shield, Trash2, Users, X } from 'lucide-angular';
+import type { City, Event, UserTicket } from '../../core/models';
 import { EventService } from '../../core/services/event.service';
 import { PricePipe } from '../../shared/pipes/price.pipe';
 import { EventDatePipe } from '../../shared/pipes/event-date.pipe';
@@ -84,6 +84,56 @@ import { StateViewComponent } from '../../shared/components/state-views/state-vi
         />
       }
 
+      @if (selectedEventForBuyers(); as selectedEv) {
+        <section class="rounded-2xl bg-zinc-950 border border-violet-600/40 p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-[10px] font-black uppercase tracking-widest text-violet-400">
+                Compradores del Evento
+              </span>
+              <h3 class="text-base font-black uppercase text-white">{{ selectedEv.name }}</h3>
+            </div>
+            <button
+              type="button"
+              (click)="closeBuyers()"
+              aria-label="Cerrar lista de compradores"
+              class="text-zinc-400 hover:text-white p-1 cursor-pointer"
+            >
+              <lucide-icon [img]="XIcon" class="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
+
+          @if (loadingBuyers()) {
+            <p class="text-xs text-zinc-400">Cargando compradores...</p>
+          } @else if (eventBuyers().length === 0) {
+            <p class="text-xs text-zinc-400">Aún no hay entradas registradas para este evento.</p>
+          } @else {
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="text-[10px] uppercase tracking-wider text-zinc-400 border-b border-zinc-800">
+                  <tr>
+                    <th class="py-2 pr-4">Código</th>
+                    <th class="py-2 pr-4">Titular</th>
+                    <th class="py-2 pr-4">Valor</th>
+                    <th class="py-2">Fecha</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-zinc-800/70 text-zinc-200">
+                  @for (t of eventBuyers(); track t.id) {
+                    <tr>
+                      <td class="py-2 pr-4 font-mono text-violet-400">{{ t.code || t.id }}</td>
+                      <td class="py-2 pr-4 font-semibold">{{ t.customerName || '—' }}</td>
+                      <td class="py-2 pr-4 text-emerald-400 font-bold">{{ (t.unitPrice ?? 0) | clpPrice }}</td>
+                      <td class="py-2 text-zinc-400">{{ t.purchaseDate ? t.purchaseDate.replace('T', ' ').substring(0, 16) : '—' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+      }
+
       @if (loading()) {
         <p role="status" class="text-xs text-zinc-400">Cargando datos de administración...</p>
       } @else if (events().length === 0) {
@@ -114,7 +164,15 @@ import { StateViewComponent } from '../../shared/components/state-views/state-vi
                 </p>
               </div>
 
-              <div class="flex items-center justify-end gap-2 pt-3 border-t border-zinc-800/80">
+              <div class="flex items-center justify-end gap-2 pt-3 border-t border-zinc-800/80 flex-wrap">
+                <button
+                  type="button"
+                  (click)="viewBuyers(ev)"
+                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-violet-950/60 border border-zinc-800 hover:border-violet-700 text-xs font-bold text-zinc-200 cursor-pointer"
+                >
+                  <lucide-icon [img]="UsersIcon" class="w-3.5 h-3.5 text-violet-400" aria-hidden="true" />
+                  <span>Compradores</span>
+                </button>
                 <button
                   type="button"
                   (click)="openEditForm(ev)"
@@ -151,6 +209,9 @@ export class AdminBoardComponent implements OnInit {
   protected readonly editingEvent = signal<Event | null>(null);
   protected readonly feedbackMessage = signal<string | null>(null);
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly selectedEventForBuyers = signal<Event | null>(null);
+  protected readonly eventBuyers = signal<UserTicket[]>([]);
+  protected readonly loadingBuyers = signal(false);
 
   protected readonly statusLabels = EVENT_STATUS_LABELS;
   protected readonly ShieldIcon = Shield;
@@ -158,6 +219,8 @@ export class AdminBoardComponent implements OnInit {
   protected readonly PlusIcon = Plus;
   protected readonly EditIcon = Edit;
   protected readonly TrashIcon = Trash2;
+  protected readonly UsersIcon = Users;
+  protected readonly XIcon = X;
 
   ngOnInit(): void {
     this.loadData();
@@ -222,5 +285,19 @@ export class AdminBoardComponent implements OnInit {
         );
       },
     });
+  }
+
+  protected viewBuyers(event: Event): void {
+    this.selectedEventForBuyers.set(event);
+    this.loadingBuyers.set(true);
+    this.eventService.getEventTickets(event.id).subscribe((tickets) => {
+      this.eventBuyers.set(tickets);
+      this.loadingBuyers.set(false);
+    });
+  }
+
+  protected closeBuyers(): void {
+    this.selectedEventForBuyers.set(null);
+    this.eventBuyers.set([]);
   }
 }

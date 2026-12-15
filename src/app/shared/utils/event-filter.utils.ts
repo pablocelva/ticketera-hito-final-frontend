@@ -100,3 +100,19 @@ export function sortEvents(events: Event[], sort: SortCriterion): Event[] {
 export function applyEventFilter(events: Event[], filter: EventFilter): Event[] {
   return sortEvents(filterEvents(events, filter), filter.sort);
 }
+
+export function buildEventSlug(event: Pick<Event, 'id' | 'name'>): string {
+  const base = event.name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return base ? `${base}-${event.id}` : String(event.id);
+}
+
+export function extractEventIdFromSlug(slug: string | null): number {
+  if (!slug) return Number.NaN;
+  const match = slug.trim().match(/(\d+)$/);
+  return match ? Number(match[1]) : Number.NaN;
+}

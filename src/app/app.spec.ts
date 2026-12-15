@@ -46,11 +46,11 @@ describe('App', () => {
     )!;
     loginBtn.click();
     fixture.detectChanges();
-    expect(compiled.querySelector('[role="dialog"]')).toBeTruthy();
+    expect(compiled.querySelector('[aria-labelledby="auth-modal-title"]')).toBeTruthy();
 
     compiled.querySelector<HTMLButtonElement>('[aria-label="Cerrar ventana"]')!.click();
     fixture.detectChanges();
-    expect(compiled.querySelector('[role="dialog"]')).toBeNull();
+    expect(compiled.querySelector('[aria-labelledby="auth-modal-title"]')).toBeNull();
   });
 
   it('shows Mis Entradas, Panel Admin, and Salir when logged in as admin, then logs out', async () => {

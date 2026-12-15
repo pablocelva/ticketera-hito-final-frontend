@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink, RouterLinkActive } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import {
   ArrowLeft,
@@ -14,7 +14,7 @@ import {
 } from 'lucide-angular';
 import { AuthService } from '../../core/services/auth.service';
 import { EventService } from '../../core/services/event.service';
-import type { Event, UserTicket } from '../../core/models';
+import { EventStatus, type Event, type UserTicket } from '../../core/models';
 import { PricePipe } from '../../shared/pipes/price.pipe';
 import { EventDatePipe } from '../../shared/pipes/event-date.pipe';
 
@@ -25,7 +25,7 @@ interface EnrichedTicket {
 
 @Component({
   selector: 'app-user-profile',
-  imports: [RouterLink, LucideAngularModule, PricePipe, EventDatePipe],
+  imports: [RouterLink, RouterLinkActive, LucideAngularModule, PricePipe, EventDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-6 animate-fade-up pb-12">
@@ -94,21 +94,45 @@ interface EnrichedTicket {
         </div>
       </div>
 
+      <!-- Tabs de navegación por ruta dedicada -->
+      <nav aria-label="Filtro de entradas" class="no-print flex items-center gap-2">
+        <a
+          routerLink="/profile/upcoming"
+          routerLinkActive="bg-violet-600 text-white border-violet-500"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-black uppercase tracking-wider text-zinc-300 transition-colors"
+        >
+          <span>Próximos eventos</span>
+          <span class="px-1.5 py-0.5 rounded bg-black/30 text-[10px]">{{ upcomingTickets().length }}</span>
+        </a>
+        <a
+          routerLink="/profile/past"
+          routerLinkActive="bg-violet-600 text-white border-violet-500"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-black uppercase tracking-wider text-zinc-300 transition-colors"
+        >
+          <span>Eventos pasados</span>
+          <span class="px-1.5 py-0.5 rounded bg-black/30 text-[10px]">{{ pastTickets().length }}</span>
+        </a>
+      </nav>
+
       @if (loading()) {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4" role="status" aria-label="Cargando entradas">
           <div class="h-56 bg-zinc-950 border border-zinc-800 rounded-xl animate-pulse"></div>
           <div class="h-56 bg-zinc-950 border border-zinc-800 rounded-xl animate-pulse"></div>
         </div>
-      } @else if (enrichedTickets().length === 0) {
+      } @else if (visibleTickets().length === 0) {
         <div class="bg-zinc-950 border border-dashed border-zinc-800 rounded-2xl p-10 text-center flex flex-col items-center gap-3">
           <div class="p-4 bg-zinc-900 border border-zinc-800 rounded-full text-zinc-600">
             <lucide-icon [img]="TicketIcon" class="w-10 h-10 text-violet-500" aria-hidden="true" />
           </div>
           <h4 class="text-base font-black text-white uppercase tracking-wider">
-            Aún no tienes entradas reservadas
+            {{ activeTab() === 'past' ? 'No tienes eventos pasados' : 'Aún no tienes entradas reservadas' }}
           </h4>
           <p class="text-xs text-zinc-400 max-w-sm">
-            Explora nuestra cartelera de conciertos y asegura tu lugar en la primera fila.
+            {{
+              activeTab() === 'past'
+                ? 'Aquí aparecerá el historial de conciertos a los que ya asististe.'
+                : 'Explora nuestra cartelera de conciertos y asegura tu lugar en la primera fila.'
+            }}
           </p>
           <a
             routerLink="/"
@@ -119,7 +143,7 @@ interface EnrichedTicket {
         </div>
       } @else {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          @for (item of enrichedTickets(); track item.ticket.id) {
+          @for (item of visibleTickets(); track item.ticket.id) {
             <article
               class="print-ticket-card bg-zinc-950 border border-zinc-800/90 hover:border-violet-600/70 transition-all rounded-xl overflow-hidden flex flex-col justify-between relative shadow-xl group"
               [class.no-print]="printingTicketId() !== null && printingTicketId() !== item.ticket.id"
@@ -219,11 +243,13 @@ interface EnrichedTicket {
 export class UserProfileComponent implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly eventService = inject(EventService);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly tickets = signal<UserTicket[]>([]);
   protected readonly eventsById = signal<Map<number, Event>>(new Map());
   protected readonly loading = signal(true);
   protected readonly printingTicketId = signal<string | number | null>(null);
+  protected readonly activeTab = signal<'upcoming' | 'past'>('upcoming');
 
   protected readonly TicketIcon = Ticket;
   protected readonly BackIcon = ArrowLeft;
@@ -253,7 +279,23 @@ export class UserProfileComponent implements OnInit {
     }));
   });
 
+  protected readonly upcomingTickets = computed(() =>
+    this.enrichedTickets().filter((item) => !this.isPastEvent(item.event)),
+  );
+
+  protected readonly pastTickets = computed(() =>
+    this.enrichedTickets().filter((item) => this.isPastEvent(item.event)),
+  );
+
+  protected readonly visibleTickets = computed(() =>
+    this.activeTab() === 'past' ? this.pastTickets() : this.upcomingTickets(),
+  );
+
   ngOnInit(): void {
+    this.route.data.subscribe((data) => {
+      this.activeTab.set(data['tab'] === 'past' ? 'past' : 'upcoming');
+    });
+
     forkJoin({
       tickets: this.eventService.getMyTickets(),
       events: this.eventService.getAllEvents().pipe(catchError(() => of([] as Event[]))),
@@ -266,6 +308,11 @@ export class UserProfileComponent implements OnInit {
       this.tickets.set(tickets);
       this.loading.set(false);
     });
+  }
+
+  private isPastEvent(event: Event | null): boolean {
+    if (!event) return false;
+    return event.status === EventStatus.FINISHED || event.eventDate.getTime() < Date.now();
   }
 
   protected formatPurchaseDate(date?: string): string {

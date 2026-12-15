@@ -84,9 +84,11 @@ export function parseEvent(
   const eventDateValue = asString(item['eventDate'], '');
   const imageUrl = asString(item['imageUrl'], '');
 
+  const slug = asString(item['slug'], '');
   return {
     id: asNumber(item['id'], 0),
     code: asString(item['code'], ''),
+    slug: slug !== '' ? slug : undefined,
     cityId: Number.isNaN(cityId) ? 0 : cityId,
     cityName,
     name: asString(item['name'], 'Evento sin título'),
@@ -173,6 +175,30 @@ export class EventService {
     );
   }
 
+  getEventBySlug(slug: string): Observable<Event> {
+    const event$ = this.http.get<unknown>(`${APP_CONFIG.EVENTS_ENDPOINT}/slug/${encodeURIComponent(slug)}`);
+    const cities$ = this.http.get<unknown[]>(APP_CONFIG.CITIES_ENDPOINT).pipe(
+      catchError(() => of([] as unknown[])),
+    );
+
+    return forkJoin([event$, cities$]).pipe(
+      map(([rawEvent, rawCities]) => {
+        const cityNames = new Map<number, string>();
+        if (Array.isArray(rawCities)) {
+          for (const item of rawCities) {
+            if (!isRecord(item)) continue;
+            const cid = Number(item['id']);
+            const name = asString(item['name'], '');
+            if (Number.isFinite(cid) && name !== '') {
+              cityNames.set(cid, name);
+            }
+          }
+        }
+        return parseEvent(rawEvent, cityNames);
+      }),
+    );
+  }
+
   getEventById(id: number): Observable<Event> {
     const event$ = this.http.get<unknown>(`${APP_CONFIG.EVENTS_ENDPOINT}/${id}`);
     const cities$ = this.http.get<unknown[]>(APP_CONFIG.CITIES_ENDPOINT).pipe(
@@ -253,6 +279,13 @@ export class EventService {
   getMyTickets(): Observable<UserTicket[]> {
     const endpoint = APP_CONFIG.BOOKINGS_ENDPOINT.replace('/orders', '/users/me/tickets');
     return this.http.get<UserTicket[]>(endpoint).pipe(
+      map((data) => (Array.isArray(data) ? data : [])),
+      catchError(() => of([])),
+    );
+  }
+
+  getEventTickets(eventId: number): Observable<UserTicket[]> {
+    return this.http.get<UserTicket[]>(`${APP_CONFIG.EVENTS_ENDPOINT}/${eventId}/tickets`).pipe(
       map((data) => (Array.isArray(data) ? data : [])),
       catchError(() => of([])),
     );

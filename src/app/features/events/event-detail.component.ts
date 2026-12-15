@@ -49,7 +49,7 @@ import { StateViewComponent } from '../../shared/components/state-views/state-vi
               [src]="ev.imageUrl || '/images/placeholder.svg'"
               [alt]="ev.name"
               fetchpriority="high"
-              class="w-full h-full object-cover absolute inset-0"
+              class="w-full h-full object-cover object-top absolute inset-0"
             />
             <span class="absolute top-4 left-4 px-3 py-1 rounded text-[11px] font-black uppercase tracking-wider bg-zinc-950/90 border border-zinc-700 text-zinc-200">
               {{ statusLabels[ev.status] }}
@@ -79,10 +79,6 @@ import { StateViewComponent } from '../../shared/components/state-views/state-vi
                 <p class="flex items-center gap-2">
                   <lucide-icon [img]="MapPinIcon" class="w-4 h-4 text-violet-400 shrink-0" aria-hidden="true" />
                   <span>{{ ev.venue }} · {{ ev.cityName }}</span>
-                </p>
-                <p class="flex items-center gap-2">
-                  <lucide-icon [img]="UsersIcon" class="w-4 h-4 text-violet-400 shrink-0" aria-hidden="true" />
-                  <span>{{ availableTickets() }} / {{ ev.capacity }} entradas disponibles</span>
                 </p>
               </div>
             </div>
@@ -140,14 +136,14 @@ export class EventDetailComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    const idParam = Number(this.route.snapshot.paramMap.get('id'));
-    if (!Number.isInteger(idParam) || idParam <= 0) {
+    const slugParam = this.route.snapshot.paramMap.get('slug')?.trim() ?? '';
+    if (slugParam === '') {
       this.error.set('El identificador del evento no es válido.');
       this.loading.set(false);
       return;
     }
 
-    this.eventService.getEventById(idParam).subscribe({
+    this.eventService.getEventBySlug(slugParam).subscribe({
       next: (ev) => {
         this.event.set(ev);
         this.loading.set(false);

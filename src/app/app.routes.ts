@@ -9,7 +9,7 @@ export const routes: Routes = [
       import('./features/events/event-board.component').then((m) => m.EventBoardComponent),
   },
   {
-    path: 'events/:id',
+    path: 'events/:slug',
     title: 'Ticketera · Detalle del Evento',
     loadComponent: () =>
       import('./features/events/event-detail.component').then((m) => m.EventDetailComponent),
@@ -22,10 +22,28 @@ export const routes: Routes = [
   },
   {
     path: 'profile',
-    title: 'Ticketera · Mis Entradas',
     canActivate: [authGuard],
-    loadComponent: () =>
-      import('./features/profile/user-profile.component').then((m) => m.UserProfileComponent),
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        redirectTo: 'upcoming',
+      },
+      {
+        path: 'upcoming',
+        title: 'Ticketera · Mis Entradas (Próximos)',
+        data: { tab: 'upcoming' },
+        loadComponent: () =>
+          import('./features/profile/user-profile.component').then((m) => m.UserProfileComponent),
+      },
+      {
+        path: 'past',
+        title: 'Ticketera · Mis Entradas (Pasados)',
+        data: { tab: 'past' },
+        loadComponent: () =>
+          import('./features/profile/user-profile.component').then((m) => m.UserProfileComponent),
+      },
+    ],
   },
   {
     path: 'admin',

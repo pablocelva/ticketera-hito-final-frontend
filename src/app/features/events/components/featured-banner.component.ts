@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Calendar, LucideAngularModule, MapPin, Sparkles, Ticket } from 'lucide-angular';
 import { EventStatus, type Event } from '../../../core/models';
+import { buildEventSlug } from '../../../shared/utils/event-filter.utils';
 import { PricePipe } from '../../../shared/pipes/price.pipe';
 import { EventDatePipe } from '../../../shared/pipes/event-date.pipe';
 
 @Component({
   selector: 'app-featured-banner',
-  imports: [LucideAngularModule, PricePipe, EventDatePipe],
+  imports: [RouterLink, LucideAngularModule, PricePipe, EventDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (event(); as ev) {
@@ -20,7 +22,7 @@ import { EventDatePipe } from '../../../shared/pipes/event-date.pipe';
               [src]="ev.imageUrl || '/images/placeholder.svg'"
               [alt]="ev.name"
               fetchpriority="high"
-              class="w-full h-full object-cover absolute inset-0"
+              class="w-full h-full object-cover object-top absolute inset-0"
             />
             <div class="absolute inset-0 bg-gradient-to-t lg:bg-gradient-to-r from-zinc-950/90 via-zinc-950/30 to-transparent"></div>
           </div>
@@ -57,15 +59,23 @@ import { EventDatePipe } from '../../../shared/pipes/event-date.pipe';
                 <span class="text-2xl font-black text-white">{{ ev.price | clpPrice }}</span>
               </div>
 
-              <button
-                type="button"
-                [disabled]="!canBook()"
-                (click)="reserve.emit(ev)"
-                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:bg-zinc-800 disabled:text-zinc-500 text-white text-xs font-black uppercase tracking-wider border border-violet-500 disabled:border-zinc-700 transition-all cursor-pointer disabled:cursor-not-allowed"
-              >
-                <lucide-icon [img]="TicketIcon" class="w-4 h-4" aria-hidden="true" />
-                <span>{{ canBook() ? 'Reservar Entradas' : 'No disponible' }}</span>
-              </button>
+              <div class="flex flex-wrap items-center gap-2.5">
+                <a
+                  [routerLink]="['/events', eventSlug()]"
+                  class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-bold uppercase tracking-wider transition-colors"
+                >
+                  Ver detalles
+                </a>
+                <button
+                  type="button"
+                  [disabled]="!canBook()"
+                  (click)="reserve.emit(ev)"
+                  class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:bg-zinc-800 disabled:text-zinc-500 text-white text-xs font-black uppercase tracking-wider border border-violet-500 disabled:border-zinc-700 transition-all cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <lucide-icon [img]="TicketIcon" class="w-4 h-4" aria-hidden="true" />
+                  <span>{{ canBook() ? 'Reservar Entradas' : 'No disponible' }}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -81,6 +91,11 @@ export class FeaturedBannerComponent {
   protected readonly CalendarIcon = Calendar;
   protected readonly MapPinIcon = MapPin;
   protected readonly TicketIcon = Ticket;
+
+  protected readonly eventSlug = computed(() => {
+    const ev = this.event();
+    return ev ? (ev.slug || buildEventSlug(ev)) : '';
+  });
 
   protected readonly canBook = computed(() => {
     const ev = this.event();

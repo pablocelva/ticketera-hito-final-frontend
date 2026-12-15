@@ -10,6 +10,7 @@ export enum EventStatus {
 export interface Event {
   id: number;
   code: string;
+  slug?: string;
   cityId: number;
   cityName: string;
   name: string;

@@ -94,10 +94,10 @@ src/
 | Ruta | Componente | Guard | Carga |
 | :--- | :--- | :--- | :--- |
 | `/` | `EventBoardComponent` | Pública | Lazy |
-| `/events/:id` | `EventDetailComponent` | Pública | Lazy |
+| `/events/:slug` | `EventDetailComponent` | Pública | Lazy |
 | `/checkout` | `CheckoutComponent` | Pública | Lazy |
 | `/payment/return` | `PaymentReturnComponent` | Pública | Lazy |
-| `/profile` | `UserProfileComponent` | `authGuard` | Lazy |
+| `/profile/upcoming`, `/profile/past` | `UserProfileComponent` | `authGuard` | Lazy |
 | `/admin` | `AdminBoardComponent` | `adminGuard` | Lazy |
 | `**` | `NotFoundComponent` (404) | Pública | Lazy |
 

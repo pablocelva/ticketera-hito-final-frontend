@@ -10,7 +10,7 @@ import { APP_CONFIG } from '../../core/config/app.config';
 describe('EventDetailComponent', () => {
   let httpMock: HttpTestingController;
 
-  function setup(id: string) {
+  function setup(slug: string) {
     sessionStorage.clear();
     TestBed.configureTestingModule({
       imports: [EventDetailComponent],
@@ -20,7 +20,7 @@ describe('EventDetailComponent', () => {
         provideHttpClientTesting(),
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: convertToParamMap({ id }) } },
+          useValue: { snapshot: { paramMap: convertToParamMap({ slug }) } },
         },
       ],
     });
@@ -33,14 +33,15 @@ describe('EventDetailComponent', () => {
     sessionStorage.clear();
   });
 
-  it('loads event details and adds to cart', () => {
-    const fixture = setup('5');
+  it('loads event details from backend slug and adds to cart', () => {
+    const fixture = setup('neo-soul-live');
     fixture.detectChanges();
 
     httpMock.expectOne(APP_CONFIG.CITIES_ENDPOINT).flush([{ id: 1, code: 'SCL', name: 'Santiago' }]);
-    httpMock.expectOne(`${APP_CONFIG.EVENTS_ENDPOINT}/5`).flush({
+    httpMock.expectOne(`${APP_CONFIG.EVENTS_ENDPOINT}/slug/neo-soul-live`).flush({
       id: 5,
       code: 'EVT-5',
+      slug: 'neo-soul-live',
       cityId: 1,
       name: 'Neo-Soul Live',
       venue: 'Teatro Nescafé',
@@ -63,8 +64,8 @@ describe('EventDetailComponent', () => {
     expect(TestBed.inject(CartService).totalItems()).toBe(1);
   });
 
-  it('shows error state for invalid id param', () => {
-    const fixture = setup('abc');
+  it('shows error state for empty slug param', () => {
+    const fixture = setup('');
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Evento no encontrado');
   });

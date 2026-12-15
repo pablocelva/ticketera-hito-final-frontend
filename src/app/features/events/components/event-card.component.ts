@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { RouterLink } from '@angular/router';
 import { Calendar, Clock, LucideAngularModule, MapPin, Ticket } from 'lucide-angular';
 import { EventStatus, type Event } from '../../../core/models';
-import { EVENT_STATUS_LABELS } from '../../../shared/utils/event-filter.utils';
+import { buildEventSlug, EVENT_STATUS_LABELS } from '../../../shared/utils/event-filter.utils';
 import { PricePipe } from '../../../shared/pipes/price.pipe';
 import { EventDatePipe } from '../../../shared/pipes/event-date.pipe';
 
@@ -14,12 +14,16 @@ import { EventDatePipe } from '../../../shared/pipes/event-date.pipe';
     <article
       class="animate-fade-up h-full flex flex-col rounded-xl bg-zinc-950/90 border border-zinc-800 hover:border-violet-600/60 overflow-hidden transition-all duration-200 shadow-lg"
     >
-      <div class="relative h-44 bg-zinc-900 overflow-hidden">
+      <a
+        [routerLink]="['/events', eventSlug()]"
+        [attr.aria-label]="'Ver detalles de ' + event().name"
+        class="relative h-44 bg-zinc-900 overflow-hidden block group"
+      >
         <img
           [src]="event().imageUrl || '/images/placeholder.svg'"
           [alt]="event().name"
           loading="lazy"
-          class="w-full h-full object-cover"
+          class="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
         />
         <span
           class="absolute top-3 left-3 px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-wider border"
@@ -27,7 +31,7 @@ import { EventDatePipe } from '../../../shared/pipes/event-date.pipe';
         >
           {{ statusLabel() }}
         </span>
-      </div>
+      </a>
 
       <div class="p-4 flex-1 flex flex-col justify-between gap-4">
         <div class="space-y-2">
@@ -35,7 +39,7 @@ import { EventDatePipe } from '../../../shared/pipes/event-date.pipe';
             {{ event().artist }}
           </p>
           <h3 class="text-base font-black uppercase tracking-tight text-white leading-snug">
-            <a [routerLink]="['/events', event().id]" class="hover:text-violet-400 transition-colors">
+            <a [routerLink]="['/events', eventSlug()]" class="hover:text-violet-400 transition-colors">
               {{ event().name }}
             </a>
           </h3>
@@ -57,22 +61,25 @@ import { EventDatePipe } from '../../../shared/pipes/event-date.pipe';
         </div>
 
         <div class="space-y-3 pt-3 border-t border-zinc-800/80">
-          <div class="flex items-center justify-between text-[11px]">
-            <span class="text-zinc-400">Disponibles</span>
-            <span class="font-bold text-zinc-200">{{ availableTickets() }} / {{ event().capacity }}</span>
-          </div>
-
-          <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
             <span class="text-lg font-black text-white">{{ event().price | clpPrice }}</span>
-            <button
-              type="button"
-              [disabled]="!canBook()"
-              (click)="reserve.emit(event())"
-              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:bg-zinc-800 disabled:text-zinc-500 text-white text-xs font-black uppercase tracking-wider transition-colors cursor-pointer disabled:cursor-not-allowed"
-            >
-              <lucide-icon [img]="TicketIcon" class="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{{ canBook() ? 'Reservar' : 'Agotado' }}</span>
-            </button>
+            <div class="flex items-center gap-2">
+              <a
+                [routerLink]="['/events', eventSlug()]"
+                class="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-bold uppercase tracking-wider transition-colors"
+              >
+                Ver detalles
+              </a>
+              <button
+                type="button"
+                [disabled]="!canBook()"
+                (click)="reserve.emit(event())"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:bg-zinc-800 disabled:text-zinc-500 text-white text-xs font-black uppercase tracking-wider transition-colors cursor-pointer disabled:cursor-not-allowed"
+              >
+                <lucide-icon [img]="TicketIcon" class="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{{ reserveButtonLabel() }}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -88,6 +95,10 @@ export class EventCardComponent {
   protected readonly MapPinIcon = MapPin;
   protected readonly TicketIcon = Ticket;
 
+  protected readonly eventSlug = computed(
+    () => this.event().slug || buildEventSlug(this.event()),
+  );
+
   protected readonly availableTickets = computed(() =>
     Math.max(0, this.event().capacity - this.event().ticketsSold),
   );
@@ -97,6 +108,14 @@ export class EventCardComponent {
   );
 
   protected readonly statusLabel = computed(() => EVENT_STATUS_LABELS[this.event().status]);
+
+  protected readonly reserveButtonLabel = computed(() => {
+    if (this.canBook()) return 'Reservar';
+    if (this.availableTickets() === 0 || this.event().status === EventStatus.SOLD_OUT) {
+      return 'Agotado';
+    }
+    return EVENT_STATUS_LABELS[this.event().status];
+  });
 
   protected readonly statusBadgeClass = computed(() => {
     switch (this.event().status) {

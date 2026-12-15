@@ -33,18 +33,23 @@ describe('CartService', () => {
     sessionStorage.clear();
   });
 
-  it('adds event, opens drawer, updates quantity, and clears cart', () => {
+  it('adds multiple events, opens drawer, updates quantity, and clears cart', () => {
     service.addEvent(sampleEvent, 2);
+    service.addEvent({ ...sampleEvent, id: 2, name: 'Funk Live', price: 10000 }, 1);
     expect(service.drawerOpen()).toBe(true);
-    expect(service.totalItems()).toBe(2);
-    expect(service.totalPrice()).toBe(30000);
+    expect(service.items()).toHaveLength(2);
+    expect(service.totalItems()).toBe(3);
+    expect(service.totalPrice()).toBe(40000);
 
-    service.updateQuantity(5);
-    expect(service.totalItems()).toBe(5);
-    expect(service.totalPrice()).toBe(75000);
+    service.updateQuantity(1, 5);
+    expect(service.totalItems()).toBe(6);
+    expect(service.totalPrice()).toBe(85000);
 
-    service.updateQuantity(0);
-    expect(service.item()).toBeNull();
+    service.updateQuantity(1, 0);
+    expect(service.items()).toHaveLength(1);
+
+    service.clear();
+    expect(service.items()).toHaveLength(0);
     expect(service.totalItems()).toBe(0);
 
     service.closeDrawer();

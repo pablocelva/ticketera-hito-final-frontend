@@ -43,7 +43,7 @@ import { EventDatePipe } from '../../shared/pipes/event-date.pipe';
         </a>
       </div>
 
-      @if (cart.item(); as current) {
+      @if (cart.items().length > 0) {
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <!-- Datos del comprador -->
           <div class="lg:col-span-7 rounded-2xl bg-zinc-950 border border-zinc-800 p-6 space-y-5">
@@ -126,31 +126,32 @@ import { EventDatePipe } from '../../shared/pipes/event-date.pipe';
               Resumen de tu Orden
             </h3>
 
-            <div class="flex gap-3 pb-4 border-b border-zinc-800">
-              <img
-                [src]="current.event.imageUrl || '/images/placeholder.svg'"
-                [alt]="current.event.name"
-                class="w-20 h-20 rounded-xl object-cover shrink-0 bg-zinc-900"
-              />
-              <div class="min-w-0">
-                <p class="text-[10px] font-extrabold uppercase tracking-widest text-fuchsia-400">
-                  {{ current.event.artist }}
-                </p>
-                <p class="text-sm font-black text-white uppercase truncate">
-                  {{ current.event.name }}
-                </p>
-                <p class="text-xs text-zinc-400 mt-1">
-                  {{ current.event.eventDate | eventDate }} · {{ current.event.eventTime }}
-                </p>
-                <p class="text-xs text-zinc-400">
-                  {{ current.event.venue }}, {{ current.event.cityName }}
-                </p>
-              </div>
+            <div class="space-y-3 pb-4 border-b border-zinc-800">
+              @for (current of cart.items(); track current.event.id) {
+                <div class="flex gap-3">
+                  <img
+                    [src]="current.event.imageUrl || '/images/placeholder.svg'"
+                    [alt]="current.event.name"
+                    class="w-16 h-16 rounded-xl object-cover object-top shrink-0 bg-zinc-900"
+                  />
+                  <div class="min-w-0 flex-1">
+                    <p class="text-[10px] font-extrabold uppercase tracking-widest text-fuchsia-400">
+                      {{ current.event.artist }}
+                    </p>
+                    <p class="text-sm font-black text-white uppercase truncate">
+                      {{ current.event.name }}
+                    </p>
+                    <p class="text-xs text-zinc-400 mt-0.5">
+                      {{ current.event.eventDate | eventDate }} · {{ current.quantity }} × {{ current.event.price | clpPrice }}
+                    </p>
+                  </div>
+                </div>
+              }
             </div>
 
             <div class="space-y-2 text-xs">
               <div class="flex justify-between text-zinc-300">
-                <span>Entradas ({{ current.quantity }} × {{ current.event.price | clpPrice }})</span>
+                <span>Total entradas ({{ cart.totalItems() }})</span>
                 <span class="font-bold text-white">{{ cart.totalPrice() | clpPrice }}</span>
               </div>
               <div class="flex justify-between text-zinc-400">
@@ -233,11 +234,12 @@ export class CheckoutComponent {
   }
 
   protected onPayWithWebpay(): void {
-    const current = this.cart.item();
-    if (!current) {
+    const items = this.cart.items();
+    if (items.length === 0) {
       this.errorMessage.set('Tu carrito está vacío.');
       return;
     }
+    const primary = items[0];
 
     const { customerName, customerEmail } = this.form.getRawValue();
     if (customerName.trim() === '' || customerEmail.trim() === '' || this.form.controls.customerEmail.invalid) {
@@ -250,10 +252,10 @@ export class CheckoutComponent {
 
     this.paymentService
       .initPayment({
-        eventId: current.event.id,
+        eventId: primary.event.id,
         customerName: customerName.trim(),
         customerEmail: customerEmail.trim(),
-        quantity: current.quantity,
+        quantity: primary.quantity,
         returnUrl: `${window.location.origin}/payment/return`,
       })
       .subscribe({

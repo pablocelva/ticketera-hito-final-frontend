@@ -47,7 +47,7 @@ describe('UserProfileComponent', () => {
         capacity: 100,
         ticketsSold: 20,
         artist: 'Los Funk',
-        eventDate: '2026-06-20T21:00:00Z',
+        eventDate: '2027-06-20T21:00:00Z',
         eventTime: '21:00',
         price: 15000,
         featured: false,
