@@ -3,12 +3,18 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { APP_CONFIG } from '../config/app.config';
 
+export interface InitPaymentItem {
+  eventId: number;
+  quantity: number;
+}
+
 export interface InitPaymentRequest {
   eventId: number;
   customerName: string;
   customerEmail: string;
   quantity: number;
   returnUrl: string;
+  items?: InitPaymentItem[];
 }
 
 export interface InitPaymentResponse {

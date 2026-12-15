@@ -257,6 +257,7 @@ export class CheckoutComponent {
         customerEmail: customerEmail.trim(),
         quantity: primary.quantity,
         returnUrl: `${window.location.origin}/payment/return`,
+        items: items.map((i) => ({ eventId: i.event.id, quantity: i.quantity })),
       })
       .subscribe({
         next: (res) => {
